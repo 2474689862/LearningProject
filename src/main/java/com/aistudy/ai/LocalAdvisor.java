@@ -169,7 +169,7 @@ public final class LocalAdvisor {
                 + "你问的是：「" + question + "」\n\n"
                 + "启用真实模型的两个办法：\n"
                 + "1. 在 src/main/resources/ai.properties 中填写 ai.deepseek.apiKey（DeepSeek 官方 API）；\n"
-                + "2. 本机 Ollama 已安装在 F:\\Tools\\Ollama（模型目录 F:\\Tools\\AI_MODEL），执行 ollama pull qwen2.5vl:7b 后把 ai.provider 设为 ollama。\n"
+                + "2. 安装本机 Ollama（https://ollama.com），执行 ollama pull qwen2.5vl:7b 后把 ai.provider 设为 ollama。\n"
                 + "配置完成后重启服务即可。";
     }
 

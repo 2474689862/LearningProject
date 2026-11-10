@@ -7,8 +7,8 @@ import com.aistudy.util.DbUtil;
 import com.aistudy.util.PasswordUtil;
 import com.aistudy.util.UploadPaths;
 
-import jakarta.servlet.ServletContextEvent;
-import jakarta.servlet.ServletContextListener;
+import javax.servlet.ServletContextEvent;
+import javax.servlet.ServletContextListener;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;

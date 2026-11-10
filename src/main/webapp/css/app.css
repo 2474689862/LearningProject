@@ -409,6 +409,9 @@ tr:last-child td { border-bottom: none; }
   background: var(--brand-soft); color: #3730a3; font-size: 12.5px; text-align: center;
 }
 .demo-tip b { font-family: Consolas, monospace; }
+.jsp-note {
+  margin-top: 10px; font-size: 11.5px; color: #8a94a6; text-align: center; line-height: 1.6;
+}
 
 /* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar { width: 9px; height: 9px; }

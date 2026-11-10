@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE struts PUBLIC
-        "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN"
-        "http://struts.apache.org/dtds/struts-6.5.dtd">
+        "-//Apache Software Foundation//DTD Struts Configuration 2.5//EN"
+        "http://struts.apache.org/dtds/struts-2.5.dtd">
 <struts>
     <constant name="struts.devMode" value="false"/>
     <constant name="struts.i18n.encoding" value="UTF-8"/>
     <constant name="struts.action.extension" value="action"/>
     <constant name="struts.enable.DynamicMethodInvocation" value="false"/>
     <constant name="struts.ui.theme" value="simple"/>
-    <!-- Struts 6.7+ 默认只接受带 @StrutsParameter 注解的 setter，老代码未加注解，这里关掉以保持 2.5 的行为 -->
-    <constant name="struts.parameters.requireAnnotations" value="false"/>
     <constant name="struts.multipart.maxSize" value="20971520"/>
 
     <!-- 公开接口：登录 / 注册 -->

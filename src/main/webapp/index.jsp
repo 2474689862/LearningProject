@@ -1,10 +1,14 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%-- 登录入口页：由 JSP 引擎渲染，用于演示 JavaEE 8 的 javax.servlet.jsp 技术点。
+     页面内的上下文路径通过 EL 表达式输出，因此部署在根上下文或 /ai-study 子上下文都能正常工作。 --%>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="app-context" content="${pageContext.request.contextPath}">
   <title>登录 · AI 学习助手</title>
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="${pageContext.request.contextPath}/css/app.css">
 </head>
 <body>
 <div class="auth-wrap">
@@ -57,11 +61,13 @@
       </form>
 
       <div class="demo-tip">演示账号：<b>student</b> / <b>123456</b></div>
+      <p class="jsp-note">服务端渲染 · 上下文 ${empty pageContext.request.contextPath ? "/" : pageContext.request.contextPath}
+        · Servlet ${pageContext.servletContext.majorVersion}.${pageContext.servletContext.minorVersion}</p>
     </div>
   </main>
 </div>
 
-<script src="js/api.js"></script>
+<script src="${pageContext.request.contextPath}/js/api.js"></script>
 <script>
   (function () {
     let mode = 'login';

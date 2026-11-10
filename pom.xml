@@ -12,8 +12,9 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>17</maven.compiler.release>
-        <struts2.version>7.3.0</struts2.version>
+        <!-- 课程基线：JavaEE 8 + JDK 11（联网检索用到 java.net.http.HttpClient，故不能降到 JDK 8） -->
+        <maven.compiler.release>11</maven.compiler.release>
+        <struts2.version>2.5.33</struts2.version>
     </properties>
 
     <dependencies>
@@ -24,8 +25,8 @@
             <version>${struts2.version}</version>
         </dependency>
 
-        <!-- 文件上传：由 struts2-core 传递引入 commons-fileupload2-jakarta + commons-io，
-             版本必须跟随 Struts，不能自行锁版本（commons-io 2.16 会与 fileupload2 的 API 不兼容） -->
+        <!-- 文件上传：Struts 2.5 使用 commons-fileupload 1.x，由 struts2-core 传递引入，
+             版本必须跟随 Struts，不要自行锁版本 -->
 
         <!-- MySQL 驱动 -->
         <dependency>
@@ -53,11 +54,11 @@
             <version>2.20.0</version>
         </dependency>
 
-        <!-- Servlet API（Tomcat 11 容器提供，Jakarta 命名空间） -->
+        <!-- Servlet API（Tomcat 9 容器提供，JavaEE 8 / javax 命名空间） -->
         <dependency>
-            <groupId>jakarta.servlet</groupId>
-            <artifactId>jakarta.servlet-api</artifactId>
-            <version>6.1.0</version>
+            <groupId>javax.servlet</groupId>
+            <artifactId>javax.servlet-api</artifactId>
+            <version>4.0.1</version>
             <scope>provided</scope>
         </dependency>
 
@@ -82,7 +83,7 @@
                 <artifactId>maven-war-plugin</artifactId>
                 <version>3.4.0</version>
             </plugin>
-            <!-- 部署：mvn package 后将 target/ai-study.war 拷入 Tomcat 11 的 webapps/ -->
+            <!-- 部署：mvn package 后将 target/ai-study.war 拷入 Tomcat 9 的 webapps/ -->
         </plugins>
     </build>
 </project>

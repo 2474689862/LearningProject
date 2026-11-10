@@ -1,6 +1,6 @@
 # AI 学习助手（AI Study Assistant）
 
-基于 **Jakarta EE + Struts 2 + Tomcat** 的错题管理与 AI 学习助手。核心目标是把"错题本"从一个静态记录工具，变成一个能识别、能讲解、能跟踪薄弱点的学习闭环。
+基于 **JavaEE 8 + Struts 2.5 + Tomcat 9** 的错题管理与 AI 学习助手。核心目标是把"错题本"从一个静态记录工具，变成一个能识别、能讲解、能跟踪薄弱点的学习闭环。
 
 > 定位：个人学习项目 / 教学演示。不是生产级系统，**请勿存放真实的付费 API Key 或他人隐私数据**。
 
@@ -25,11 +25,11 @@
 
 ## 技术栈
 
-- **JDK 17+**（编译目标 17，实测在 JDK 21 运行）
-- **Apache Tomcat 11.x**（Jakarta Servlet 6.1，注意不是 Tomcat 9/10）
-- **Struts 2.7（Struts 7.3.0）**，`struts.parameters.requireAnnotations=false`
+- **JDK 11**（编译目标 11；不要用 JDK 8，联网检索用到 `java.net.http.HttpClient`）
+- **Apache Tomcat 9.x**（JavaEE 8 / `javax.servlet` 4.0，**不能用 Tomcat 10/11**）
+- **Struts 2.5.33**（`javax.servlet` 体系；Struts 6/7 已切到 Jakarta，不能用于 Tomcat 9）
 - **MySQL 8**
-- 前端：原生 HTML/CSS/JS，无框架、无构建步骤
+- 前端：登录页 `index.jsp`（JSP + EL 服务端渲染），其余页面原生 HTML/CSS/JS；无前端框架、无构建步骤
 - AI：本机 Ollama（qwen3 / qwen2.5vl）或 OpenAI 兼容云端接口（主要适配 DeepSeek）
 
 ---
@@ -43,7 +43,7 @@ git clone <repo-url>
 cd ai-study-assistant
 ```
 
-需要：JDK 17+、Maven 3.8+、MySQL 8（本地已启动）、Tomcat 11.x。
+需要：JDK 11、Maven 3.8+、MySQL 8（本地已启动）、Tomcat 9.x。
 
 ### 1. 配置数据库
 
@@ -96,7 +96,7 @@ http://localhost:8080/ai-study/
 
 **方式 B：IDEA**
 
-1. `Run → Edit Configurations → + → Tomcat Server → Local`，选中本机 Tomcat 11
+1. `Run → Edit Configurations → + → Tomcat Server → Local`，选中本机 Tomcat 9
 2. `Deployment` 里添加 `Artifact: ai-study:war exploded`，Application context 建议填 `/ai-study`
 3. `Server` 标签里确认 HTTP port 未被占用（默认 8080 常被 VMware / 其他服务占用，可改 8088）
 4. 启动后访问 `http://localhost:8088/ai-study/`
@@ -190,7 +190,15 @@ src/main/resources/
   struts.xml             路由表
 
 src/main/webapp/
-  *.html                 9 个页面：登录入口 index / 首页 home / 错题 questions / 上传 upload / 分类 categories / AI 助手 ai / 总结 summary / 对话 chat / 设置 settings
+  index.jsp              登录页（JSP 渲染，上下文路径用 EL 输出）
+  home.html              首页
+  questions.html         错题本
+  upload.html            上传识别
+  categories.html        分类管理
+  ai.html                AI 助手
+  summary.html           学习总结
+  chat.html              多轮对话
+  settings.html          设置
   js/                    api.js（请求封装）qtype.js（题型模板）latex.js（KaTeX）settings.js
   css/app.css
   vendor/katex/          本地 KaTeX，离线可用

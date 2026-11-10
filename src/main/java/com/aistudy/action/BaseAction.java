@@ -2,11 +2,11 @@ package com.aistudy.action;
 
 import com.aistudy.model.User;
 import com.aistudy.util.JsonUtil;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
+import com.opensymphony.xwork2.ActionContext;
+import com.opensymphony.xwork2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import jakarta.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
 import java.util.Map;
 

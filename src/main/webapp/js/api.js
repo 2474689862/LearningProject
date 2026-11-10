@@ -7,7 +7,7 @@
   /* 应用上下文路径：根上下文部署时为 ''，子上下文（如 /ai-study）时为该前缀 */
   const CTX = (function () {
     const seg = location.pathname.split('/')[1] || '';
-    return seg.endsWith('.html') ? '' : '/' + seg;
+    return /\.(html|jsp)$/.test(seg) ? '' : '/' + seg;
   })();
 
   /* 把服务端返回的绝对路径（如 /uploads/x.jpg）拼上上下文前缀 */
@@ -36,8 +36,8 @@
     }
     if (body.code === 401) {
       const here = location.pathname.split('/').pop();
-      if (here !== 'index.html' && here !== '') {
-        location.href = 'index.html?expired=1';
+      if (here !== 'index.jsp' && here !== 'index.html' && here !== '') {
+        location.href = 'index.jsp?expired=1';
       }
       throw new Error(body.msg || '请先登录');
     }
@@ -115,14 +115,14 @@
       });
       return user;
     } catch (e) {
-      location.href = 'index.html?expired=1';
+      location.href = 'index.jsp?expired=1';
       throw e;
     }
   }
 
   async function logout() {
     try { await Api.get('auth/logout.action'); } catch (e) { /* ignore */ }
-    location.href = 'index.html';
+    location.href = 'index.jsp';
   }
 
   global.Api = Api;
