@@ -1,0 +1,48 @@
+# AI 学习助手 · 一键部署（Tomcat 9 + MySQL 8）
+# 用法：cp .env.example .env  （修改密码/端口）  ->  docker compose up -d --build
+# 课程基线：tomcat:9-jdk11 (JavaEE 8 / javax.*) + mysql:8.0，禁止 Tomcat 10+ / jakarta.*
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ai-study-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ai_study}
+      TZ: Asia/Shanghai
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci --default-authentication-plugin=mysql_native_password
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - ai-study-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-change-me}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-study-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      APP_SECRET: ${APP_SECRET}
+      APP_UPLOADS_DIR: ${APP_UPLOADS_DIR:-/data/ai-study-uploads}
+      JAVA_OPTS: ${JAVA_OPTS:--Dfile.encoding=UTF-8 -Xms256m -Xmx768m}
+      TZ: Asia/Shanghai
+    ports:
+      - "${TOMCAT_PORT:-8080}:8080"
+    volumes:
+      - ai-study-uploads:${APP_UPLOADS_DIR:-/data/ai-study-uploads}
+
+volumes:
+  ai-study-mysql-data:
+  ai-study-uploads:

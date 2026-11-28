@@ -1,0 +1,27 @@
+.git
+.gitignore
+target
+out
+.idea
+*.iml
+.vscode
+.trae
+.trae-html-share-packages
+*.log
+*.err
+# 本地敏感配置绝不能进镜像（密码会泄露）
+src/main/resources/db.properties
+# 用户上传的图片不进镜像
+src/main/webapp/uploads
+# 本地截图/调试残留
+ai_evidence
+edge-prof-*
+cookies.txt
+test.png
+Dockerfile
+docker-compose.yml
+.env
+.env.example
+scripts
+DEPLOY.md
+项目阶段性总结.md
