@@ -211,6 +211,26 @@ src/main/webapp/
 
 ---
 
+## 配对部署验证
+
+按课程要求，仅验证“能在对方电脑上部署并访问”，不涉及公网部署。
+
+**方向一：搭档部署我的项目**
+
+- 搭档：李锦福（24110741034）
+- 环境：Ubuntu + Firefox
+- 结果：成功部署并访问 `http://localhost:8089/ai-study/`，登录页、错题本、新增错题均正常
+- 证据：实验五、实验七报告中的 4 张截图（原始文件在对应实验目录的 `证据/` 下）
+
+**方向二：我部署搭档的项目**
+
+- 项目：SmartDeviceMonitor（Gitee：https://gitee.com/yjf-lostfound/smart-device-monitor.git，main 分支，提交 a56be89）
+- 环境：Windows 11 + JDK 1.8 + Maven 3.8.8 + Tomcat 9.0.124 + MySQL 8.0
+- 步骤：执行 `sql/init.sql` 建库 → `mvn clean package -DskipTests` → 把 `target/SmartDeviceMonitor.war` 放入 Tomcat `webapps` → `startup.bat` → 访问 `http://localhost:8080/SmartDeviceMonitor/login.jsp`（admin / 123456）
+- 结果：登录、设备列表、新增设备（DEV-901）均正常
+
+---
+
 ## 常见问题
 
 **Q：启动报 `BindException: Address already in use`**
