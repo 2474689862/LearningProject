@@ -54,10 +54,22 @@ public class QuestionAction extends BaseAction {
             User user = currentUser();
             int p = (page == null || page < 1) ? 1 : page;
             int s = (size == null || size < 1) ? 10 : Math.min(size, 50);
-            return ok(questionDao.list(user.id, subjectId, categoryId, keyword, type, p, s));
+            return ok(questionDao.list(user.id, subjectId, categoryId, normalizeKeyword(keyword), type, p, s));
         } catch (Exception e) {
             return fail("加载题目失败：" + e.getMessage());
         }
+    }
+
+    /** 关键词去空白并限制长度，避免超长输入拼出过大的 LIKE 查询 */
+    private String normalizeKeyword(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String kw = raw.trim();
+        if (kw.isEmpty()) {
+            return null;
+        }
+        return kw.length() > 100 ? kw.substring(0, 100) : kw;
     }
 
     /** 题目详情 */
