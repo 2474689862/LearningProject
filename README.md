@@ -225,9 +225,26 @@ src/main/webapp/
 **方向二：我部署搭档的项目**
 
 - 项目：SmartDeviceMonitor（Gitee：https://gitee.com/yjf-lostfound/smart-device-monitor.git，main 分支，提交 a56be89）
-- 环境：Windows 11 + JDK 1.8 + Maven 3.8.8 + Tomcat 9.0.124 + MySQL 8.0
+- 环境：Windows 11 + JDK 11（Temurin 11.0.33，`-Dmaven.compiler.release=8` 重新打包）+ Maven 3.8.8 + Tomcat 9.0.124 + MySQL 8.0
 - 步骤：执行 `sql/init.sql` 建库 → `mvn clean package -DskipTests` → 把 `target/SmartDeviceMonitor.war` 放入 Tomcat `webapps` → `startup.bat` → 访问 `http://localhost:8080/SmartDeviceMonitor/login.jsp`（admin / 123456）
 - 结果：登录、设备列表、新增设备（DEV-901）均正常
+
+---
+
+## 课程实验报告
+
+八份实验报告（Word）随项目一并归档在 [`docs/实验报告/`](docs/实验报告)，内容与仓库代码、部署加固、双向部署验证记录保持一致：
+
+| 实验 | 报告文件 | 主要内容 |
+| --- | --- | --- |
+| 实验一 | 何如悦 24110741004 实验一.docx | 环境搭建与 Servlet 基础 |
+| 实验二 | 何如悦 24110741004 实验二.docx | JSP/Servlet MVC 与 JDBC CRUD |
+| 实验三 | 何如悦 24110741004 实验三.docx | 会话、过滤器、JSTL 与分层重构 |
+| 实验四 | 何如悦 24110741004 实验四.docx | AI 辅助编程与正式选题 |
+| 实验五 | 何如悦 24110741004 实验五.docx | 核心业务闭环与首次外部部署 |
+| 实验六 | 何如悦 24110741004 实验六.docx | 配对编程与搭档项目部署 |
+| 实验七 | 何如悦 24110741004 实验七.docx | 双向部署确认与部署加固 |
+| 实验八 | 何如悦 24110741004 实验八.docx | GitHub 最终提交与课程总结 |
 
 ---
 
