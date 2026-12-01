@@ -19,6 +19,16 @@
         <listener-class>com.aistudy.listener.AppInitListener</listener-class>
     </listener>
 
+    <!-- 基础安全响应头（X-Content-Type-Options / X-Frame-Options / Referrer-Policy） -->
+    <filter>
+        <filter-name>securityHeaders</filter-name>
+        <filter-class>com.aistudy.web.SecurityHeadersFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>securityHeaders</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <!-- 上传图片存放在 Web 应用之外，由该 Servlet 代理访问 -->
     <servlet>
         <servlet-name>uploadFile</servlet-name>
