@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 public class AuthAction extends BaseAction {
 
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{3,20}$");
+    /** 密码上限：超长输入会让哈希计算明显变慢，这里在入口直接拒绝 */
+    private static final int MAX_PASSWORD_LENGTH = 64;
 
     private final UserDao userDao = new UserDao();
 
@@ -28,6 +30,9 @@ public class AuthAction extends BaseAction {
         try {
             if (isBlank(username) || isBlank(password)) {
                 return fail("请输入账号和密码");
+            }
+            if (password.length() > MAX_PASSWORD_LENGTH) {
+                return fail("密码长度不合法");
             }
             User user = userDao.findByUsername(username.trim());
             if (user == null || !PasswordUtil.hash(password, user.salt).equals(user.password)) {
@@ -49,6 +54,9 @@ public class AuthAction extends BaseAction {
         try {
             if (isBlank(username) || isBlank(password)) {
                 return fail("请输入账号和密码");
+            }
+            if (password.length() > MAX_PASSWORD_LENGTH) {
+                return fail("密码长度不合法");
             }
             String name = username.trim();
             if (!USERNAME_PATTERN.matcher(name).matches()) {
@@ -127,6 +135,9 @@ public class AuthAction extends BaseAction {
             }
             if (newPassword.length() < 6) {
                 return fail("新密码至少 6 位");
+            }
+            if (newPassword.length() > MAX_PASSWORD_LENGTH) {
+                return fail("新密码长度不合法");
             }
             User db = userDao.findByUsername(user.username);
             if (db == null || !PasswordUtil.hash(oldPassword, db.salt).equals(db.password)) {
