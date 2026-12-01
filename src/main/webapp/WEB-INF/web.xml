@@ -39,6 +39,16 @@
         <url-pattern>/uploads/*</url-pattern>
     </servlet-mapping>
 
+    <!-- 部署健康检查：GET /health 返回应用与数据库状态 -->
+    <servlet>
+        <servlet-name>health</servlet-name>
+        <servlet-class>com.aistudy.web.HealthServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>health</servlet-name>
+        <url-pattern>/health</url-pattern>
+    </servlet-mapping>
+
     <welcome-file-list>
         <welcome-file>index.jsp</welcome-file>
     </welcome-file-list>
