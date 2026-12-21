@@ -6,6 +6,8 @@
   <title>分类管理 · AI 学习助手</title>
   <link rel="stylesheet" href="css/app.css">
   <style>
+    .cat-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .cat-title h3 { margin: 0; }
     .subject-block { margin-bottom: 16px; }
     .subject-block:last-child { margin-bottom: 0; }
     .subject-head {
@@ -14,6 +16,13 @@
     }
     .subject-head .sname { font-weight: 700; }
     .subject-head .ops { display: flex; gap: 8px; }
+    .collapse-btn {
+      flex: none; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line);
+      background: #fff; color: var(--ink-2); cursor: pointer; font-size: 12px; line-height: 1;
+      display: grid; place-items: center;
+    }
+    .collapse-btn:hover { border-color: var(--brand); color: var(--brand); }
+    .subject-body.collapsed { display: none; }
     .cat-item .name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .parent-mark { font-size: 11px; color: var(--ink-3); background: #eef0f8; border-radius: 6px; padding: 2px 6px; }
     .modal-mask {
@@ -80,44 +89,16 @@
     </div>
   </div>
 
-  <div class="grid grid-2">
-    <div class="card" style="align-self:start">
-      <div class="card-title"><h3>新建学科 / 知识点</h3><span class="hint">学科支持自由输入</span></div>
-      <div class="msg" id="msg"></div>
-      <form id="cat-form" autocomplete="off">
-        <div class="field">
-          <label>所属学科 <span class="req">*</span></label>
-          <input type="text" id="subject-input" list="subject-options" maxlength="20"
-                 placeholder="输入或选择学科，例如：数学 / 生物" required>
-          <datalist id="subject-options"></datalist>
-          <div class="hint" id="subject-tip" style="margin-top:6px">
-            输入已有学科会直接复用；输入新名称会新建学科
-          </div>
-        </div>
-        <div class="field">
-          <label>知识点名称 <span class="req">*</span></label>
-          <input type="text" id="cat-name" maxlength="80" placeholder="例如：导数的几何意义" required>
-        </div>
-        <div class="field">
-          <label>上级知识点</label>
-          <select id="cat-parent"><option value="0">无（一级知识点）</option></select>
-        </div>
-        <div class="field">
-          <label>知识点说明</label>
-          <input type="text" id="cat-desc" maxlength="255" placeholder="选填，描述该知识点的考查范围">
-        </div>
-        <button class="btn btn-primary btn-block" type="submit" id="cat-btn">保存</button>
-      </form>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
+  <div class="card">
+    <div class="card-title">
+      <div class="cat-title">
         <h3>学科与知识点</h3>
         <span class="hint" id="cat-count"></span>
       </div>
-      <div class="subject-tabs" id="subject-tabs"></div>
-      <div id="cat-list"><div class="empty">加载中…</div></div>
+      <button class="btn btn-primary" type="button" id="btn-new">＋ 新建学科 / 知识点</button>
     </div>
+    <div class="subject-tabs" id="subject-tabs"></div>
+    <div id="cat-list"><div class="empty">加载中…</div></div>
   </div>
 </main>
 
@@ -130,9 +111,10 @@
   (function () {
     let tree = [];
     let activeSubject = 0;   // 0 = 全部学科
-    const msg = document.getElementById('msg');
-    const subjectInput = document.getElementById('subject-input');
-    const parentSelect = document.getElementById('cat-parent');
+    let collapsedSubjects = new Set();
+    let msg = null;
+    let subjectInput = null;
+    let parentSelect = null;
 
     init();
 
@@ -141,9 +123,7 @@
         await guard();
         await loadTree();
       } catch (e) { /* 已跳转 */ }
-
-      subjectInput.addEventListener('input', updateSubjectTip);
-      document.getElementById('cat-form').addEventListener('submit', submitForm);
+      document.getElementById('btn-new').addEventListener('click', openCreateModal);
     }
 
     async function loadTree() {
@@ -185,7 +165,9 @@
     }
 
     function renderSubjectOptions() {
-      document.getElementById('subject-options').innerHTML = tree.map(function (s) {
+      const dl = document.getElementById('subject-options');
+      if (!dl) return;
+      dl.innerHTML = tree.map(function (s) {
         return '<option value="' + escapeHtml(s.name) + '">' + (s.categoryCount || 0) + ' 个知识点</option>';
       }).join('');
     }
@@ -202,8 +184,10 @@
     }
 
     function updateSubjectTip() {
-      const v = subjectInput.value.trim();
+      if (!subjectInput) return;
       const tip = document.getElementById('subject-tip');
+      if (!tip) return;
+      const v = subjectInput.value.trim();
       if (!v) {
         tip.textContent = '输入已有学科会直接复用；输入新名称会新建学科';
         tip.style.color = 'var(--ink-3)';
@@ -221,7 +205,8 @@
     }
 
     function syncParentOptions(subjectText) {
-      const txt = subjectText == null ? subjectInput.value : subjectText;
+      if (!parentSelect) return;
+      const txt = subjectText == null ? (subjectInput ? subjectInput.value : '') : subjectText;
       const subject = findSubject(txt) || tree.find(function (s) { return s.id === activeSubject; });
       const cats = subject ? allCategories().filter(function (c) { return c.subjectId === subject.id; }) : [];
       parentSelect.innerHTML = '<option value="0">无（一级知识点）</option>' + cats.map(function (c) {
@@ -241,6 +226,7 @@
       box.querySelectorAll('button').forEach(function (btn) {
         btn.addEventListener('click', function () {
           activeSubject = Number(btn.dataset.sid);
+          if (activeSubject) collapsedSubjects.delete(activeSubject);
           renderTabs();
           renderList();
           syncParentOptions();
@@ -255,12 +241,13 @@
       document.getElementById('cat-count').textContent = tree.length + ' 个学科 · ' + totalCats + ' 个知识点';
 
       if (!subjects.length) {
-        box.innerHTML = '<div class="empty"><div class="big">🗂️</div>还没有学科，先在左侧输入学科名创建吧</div>';
+        box.innerHTML = '<div class="empty"><div class="big">🗂️</div>还没有学科，点击右上角「＋ 新建学科 / 知识点」开始创建吧</div>';
         return;
       }
 
       box.innerHTML = subjects.map(function (s) {
         const cats = allCategories().filter(function (c) { return c.subjectId === s.id; });
+        const collapsed = collapsedSubjects.has(s.id);
         const body = cats.length
           ? '<div class="cat-list">' + cats.map(function (c) {
               const parent = cats.find(function (p) { return p.id === c.parentId; });
@@ -278,16 +265,25 @@
 
         return '<div class="subject-block">'
           + '<div class="subject-head">'
-          + '<div><span class="sname">' + escapeHtml(s.name) + '</span>'
+          + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+          + '<button type="button" class="collapse-btn" data-toggle-subject="' + s.id + '" aria-expanded="' + (!collapsed) + '" title="' + (collapsed ? '展开' : '收起') + '">' + (collapsed ? '▸' : '▾') + '</button>'
+          + '<span class="sname">' + escapeHtml(s.name) + '</span>'
           + ' <span class="tag gray">' + cats.length + ' 个知识点</span>'
           + ' <span class="tag">' + (s.questionCount || 0) + ' 题</span></div>'
           + '<div class="ops">'
           + '<button class="btn btn-sm" data-rename="' + s.id + '">重命名学科</button>'
           + '<button class="btn btn-sm btn-danger" data-del-subject="' + s.id + '">删除学科</button>'
           + '</div></div>'
-          + body + '</div>';
+          + '<div class="subject-body' + (collapsed ? ' collapsed' : '') + '">' + body + '</div></div>';
       }).join('');
 
+      box.querySelectorAll('[data-toggle-subject]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const id = Number(btn.dataset.toggleSubject);
+          if (collapsedSubjects.has(id)) collapsedSubjects.delete(id); else collapsedSubjects.add(id);
+          renderList();
+        });
+      });
       box.querySelectorAll('[data-edit]').forEach(function (btn) {
         btn.addEventListener('click', function () { openEditCategory(Number(btn.dataset.edit)); });
       });
@@ -303,10 +299,11 @@
     }
 
     function showMsg(text, type) {
+      if (!msg) return;
       msg.textContent = text;
       msg.className = 'msg show ' + type;
     }
-    function hideMsg() { msg.className = 'msg'; }
+    function hideMsg() { if (msg) msg.className = 'msg'; }
 
     async function submitForm(e) {
       e.preventDefault();
@@ -333,12 +330,10 @@
           subjectId: subject.id, name: catName, description: desc, parentId: parentId
         });
         toast(createdSubject ? '已新建学科「' + subject.name + '」并添加知识点' : '知识点已添加到「' + subject.name + '」', 'success');
-        document.getElementById('cat-name').value = '';
-        document.getElementById('cat-desc').value = '';
         activeSubject = subject.id;
+        collapsedSubjects.delete(subject.id);
+        closeModal();
         await loadTree();
-        renderTabs();
-        renderList();
       } catch (err) {
         showMsg(err.message, 'error');
       } finally {
@@ -351,8 +346,47 @@
     const mask = document.getElementById('modal-mask');
     const modal = document.getElementById('modal');
 
-    function closeModal() { mask.classList.remove('show'); }
+    function closeModal() {
+      mask.classList.remove('show');
+      msg = null;
+      subjectInput = null;
+      parentSelect = null;
+    }
     mask.addEventListener('click', function (e) { if (e.target === mask) closeModal(); });
+
+    function openCreateModal() {
+      modal.innerHTML = '<h3>新建学科 / 知识点</h3>'
+        + '<div class="msg" id="msg"></div>'
+        + '<form id="cat-form" autocomplete="off">'
+        + '<div class="field"><label>所属学科 <span class="req">*</span></label>'
+        + '<input type="text" id="subject-input" list="subject-options" maxlength="20" placeholder="输入或选择学科，例如：数学 / 生物" required>'
+        + '<datalist id="subject-options"></datalist>'
+        + '<div class="hint" id="subject-tip" style="margin-top:6px">输入已有学科会直接复用；输入新名称会新建学科</div></div>'
+        + '<div class="field"><label>知识点名称 <span class="req">*</span></label>'
+        + '<input type="text" id="cat-name" maxlength="80" placeholder="例如：导数的几何意义" required></div>'
+        + '<div class="field"><label>上级知识点</label>'
+        + '<select id="cat-parent"><option value="0">无（一级知识点）</option></select></div>'
+        + '<div class="field"><label>知识点说明</label>'
+        + '<input type="text" id="cat-desc" maxlength="255" placeholder="选填，描述该知识点的考查范围"></div>'
+        + '<div class="modal-ops">'
+        + '<button class="btn btn-primary" type="submit" id="cat-btn">保存</button>'
+        + '<button class="btn" type="button" id="cat-cancel">取消</button></div>'
+        + '</form>';
+      mask.classList.add('show');
+      msg = document.getElementById('msg');
+      subjectInput = document.getElementById('subject-input');
+      parentSelect = document.getElementById('cat-parent');
+      subjectInput.addEventListener('input', updateSubjectTip);
+      document.getElementById('cat-form').addEventListener('submit', submitForm);
+      document.getElementById('cat-cancel').addEventListener('click', closeModal);
+      if (activeSubject) {
+        const cur = tree.find(function (s) { return s.id === activeSubject; });
+        if (cur) subjectInput.value = cur.name;
+      }
+      renderSubjectOptions();
+      updateSubjectTip();
+      subjectInput.focus();
+    }
 
     function openEditCategory(id) {
       const cat = allCategories().find(function (c) { return c.id === id; });
