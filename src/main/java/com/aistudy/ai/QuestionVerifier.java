@@ -21,7 +21,7 @@ public class QuestionVerifier {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String SYSTEM =
-            "你是错题录入校验员。学生会先给你图片识别出的题目信息，再给你联网检索到的参考资料。\n"
+            "你是错题录入校验员。学习者会先给你图片识别出的题目信息，再给你联网检索到的参考资料。\n"
                     + "你的任务是核对识别结果是否可信，并给出修正建议。\n"
                     + "规则：\n"
                     + "1. 只依据给出的识别结果与参考资料判断，不要编造资料里没有的条件；\n"

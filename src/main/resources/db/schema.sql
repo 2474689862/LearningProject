@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS t_question (
     q_type      VARCHAR(20)  NOT NULL DEFAULT 'essay' COMMENT '题型：choice选择/judge判断/blank填空/short简答/essay解答',
     options     TEXT         COMMENT '选择题选项，JSON 数组，如 ["A. 1","B. 2"]',
     correct_answer TEXT      COMMENT '标准答案：选择题为选项字母，判断题为正确/错误，其余为参考答案',
-    answer      TEXT         COMMENT '学生作答',
+    answer      TEXT         COMMENT '作答',
     analysis    TEXT         COMMENT '解析/错因分析',
     source      VARCHAR(100) DEFAULT NULL COMMENT '来源',
     difficulty  TINYINT      NOT NULL DEFAULT 2 COMMENT '1易 2中 3难',
