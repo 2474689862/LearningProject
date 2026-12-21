@@ -166,6 +166,16 @@ p { margin: 0; }
   .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
 
+/* ---------- 横向统计条 ---------- */
+.bar-list { display: grid; gap: 8px 18px; }
+.bar-list.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bar-row { min-width: 0; }
+.bar-row .bar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 3px; color: var(--ink-2); }
+.bar-row .bar-head b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { height: 6px; background: #f1f2f8; border-radius: 99px; overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #4f46e5, #7c3aed); }
+@media (max-width: 760px) { .bar-list.cols-2 { grid-template-columns: 1fr; } }
+
 /* ---------- 表单 ---------- */
 .field { margin-bottom: 16px; }
 .field > label { display: block; margin-bottom: 6px; font-weight: 600; color: var(--ink-2); font-size: 13px; }

@@ -8,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="app-context" content="${pageContext.request.contextPath}">
   <title>登录 · AI 学习助手</title>
-  <link rel="stylesheet" href="${pageContext.request.contextPath}/css/app.css?v=20261221">
+  <link rel="stylesheet" href="${pageContext.request.contextPath}/css/app.css?v=20261222">
 </head>
 <body>
 <div class="auth-wrap">
