@@ -69,6 +69,22 @@ mvn clean package -DskipTests
 
 > 注意：`mvn package` 会把本机 `db.properties` 打进 war。该 war **只能自己部署**，不要分发给他人（否则密码泄露）。分发请用 `db.properties.example` 模板 + 环境变量方式。
 
+### 1.1 AI 配置（文字链路 / 视觉链路）
+
+文字链路与视觉链路分开配置，优先级：**环境变量 > 设置页（`t_setting`）> `ai.properties` > 代码默认值**。
+
+| 链路 | 环境变量 | 说明 |
+| --- | --- | --- |
+| 文字 | `AI_PROVIDER` | `auto` / `cloud` / `ollama` / `local` |
+| 文字 | `AI_CLOUD_VENDOR`、`AI_CLOUD_BASE_URL`、`AI_CLOUD_API_KEY`、`AI_CLOUD_MODEL` | 云端文字 API（默认 DeepSeek） |
+| 文字 | `OLLAMA_BASE_URL`、`OLLAMA_TEXT_MODEL`、`OLLAMA_SINGLE_MODEL`、`OLLAMA_KEEP_ALIVE` | 本机 Ollama 文字模型与显存调度 |
+| 视觉 | `AI_VISION_MODE` | `ollama` / `cloud` / `local-ocr`（预留）/ `off` |
+| 视觉 | `AI_VISION_OLLAMA_BASE_URL`、`AI_VISION_OLLAMA_MODEL`、`AI_VISION_OLLAMA_KEEP_ALIVE` | 本机 Ollama 视觉模型（独立配置） |
+| 视觉 | `AI_VISION_CLOUD_VENDOR`、`AI_VISION_CLOUD_BASE_URL`、`AI_VISION_CLOUD_API_KEY`、`AI_VISION_CLOUD_MODEL` | 独立云端视觉 API（不继承文字链路 Key/模型） |
+| 视觉 | `AI_VISION_TIMEOUT_SECONDS`、`AI_VISION_MAX_TOKENS`、`AI_VISION_TEMPERATURE`、`AI_OCR_TWO_STAGE`、`AI_OCR_PREPROCESS` | 视觉超时、参数与识图增强 |
+
+> 也可以不设环境变量，首次启动后到「设置 → 文字链路 / 视觉链路」填写，保存后立即生效。
+
 ---
 
 ## 3. 部署方式 A：手动 WAR 放入 Tomcat 9（脱离 IDE）

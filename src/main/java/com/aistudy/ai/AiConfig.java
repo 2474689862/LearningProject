@@ -17,8 +17,9 @@ import java.util.Properties;
  * AI 配置读取与提供方解析。
  * <p>优先级：环境变量 &gt; 设置页写入的 t_setting &gt; ai.properties &gt; 代码默认值。
  * provider=auto 时按「云端 Key → 本机 Ollama → 本地规则」的顺序自动选择。</p>
- * <p>识图（视觉）固定走本机 Ollama：当前云端厂商都没有开放通用的公网视觉接口，
- * 强行把图片发给文字模型只会失败，所以 {@link #visionModelName(String)} 始终返回本地视觉模型。</p>
+ * <p>文字链路（ai.provider / ai.cloud.* / ai.ollama.*）与视觉链路（ai.vision.*）分开配置：
+ * 视觉链路支持本机 Ollama、独立云端视觉 API、本地 OCR（预留）与关闭四种模式，
+ * 未配置时不会自动继承文字链路的云端 Key / 模型。</p>
  */
 public final class AiConfig {
 
@@ -92,6 +93,12 @@ public final class AiConfig {
         if ("ollama".equals(provider)) {
             return "本机 Ollama";
         }
+        if ("vision-cloud".equals(provider)) {
+            return visionProviderLabel("cloud");
+        }
+        if ("vision-ollama".equals(provider)) {
+            return visionProviderLabel("ollama");
+        }
         return "本地规则模板";
     }
 
@@ -153,7 +160,12 @@ public final class AiConfig {
     }
 
     public static String cloudVendorLabel() {
-        switch (cloudVendor()) {
+        return vendorLabel(cloudVendor());
+    }
+
+    /** 按厂商 id 取展示名，文字链路与视觉链路共用 */
+    public static String vendorLabel(String vendor) {
+        switch (vendor == null ? "" : vendor) {
             case "openai":
                 return "OpenAI";
             case "moonshot":
@@ -261,11 +273,6 @@ public final class AiConfig {
         return value("ai.ollama.textModel", "OLLAMA_TEXT_MODEL", ollamaModel());
     }
 
-    /** 图片识别模型（需要多模态能力，如 qwen2.5vl） */
-    public static String ollamaVisionModel() {
-        return value("ai.ollama.visionModel", "OLLAMA_VISION_MODEL", ollamaModel());
-    }
-
     /** 是否保证同一时刻只加载一个 Ollama 模型（文字/识图切换时自动卸载另一个） */
     public static boolean singleModelOnly() {
         return !"false".equalsIgnoreCase(value("ai.ollama.singleModel", "OLLAMA_SINGLE_MODEL", "true"));
@@ -276,16 +283,94 @@ public final class AiConfig {
         return value("ai.ollama.keepAlive", "OLLAMA_KEEP_ALIVE", "5m");
     }
 
-    // ---------------- 识图 ----------------
+    // ---------------- 视觉链路（与文字链路独立） ----------------
 
-    /** 两段式识别：先把图片转写成文字，再交给文字模型结构化；关闭则回到一次性 JSON */
-    public static boolean twoStageRecognize() {
-        return !"false".equalsIgnoreCase(value("ai.ocr.twoStage", "AI_OCR_TWO_STAGE", "true"));
+    /** 视觉链路模式：ollama / cloud / local-ocr / off */
+    public static String configuredVisionMode() {
+        String m = value("ai.vision.mode", "AI_VISION_MODE", "ollama").toLowerCase(Locale.ROOT);
+        if ("deepseek".equals(m) || "openai".equals(m)) {
+            return "cloud";
+        }
+        if ("local".equals(m) || "qwen".equals(m)) {
+            return "ollama";
+        }
+        if ("cloud".equals(m) || "ollama".equals(m) || "local-ocr".equals(m) || "off".equals(m)) {
+            return m;
+        }
+        return "ollama";
     }
 
-    /** 识图前的图片预处理：EXIF 纠正、分辨率归一化、超长图切带 */
-    public static boolean imagePreprocess() {
-        return !"false".equalsIgnoreCase(value("ai.ocr.preprocess", "AI_OCR_PREPROCESS", "true"));
+    public static String resolvedVisionMode() {
+        return configuredVisionMode();
+    }
+
+    public static String visionProviderLabel(String mode) {
+        switch (mode == null ? "" : mode) {
+            case "cloud":
+                return "云端视觉 · " + visionCloudVendorLabel();
+            case "ollama":
+                return "本机 Ollama 视觉";
+            case "local-ocr":
+                return "本地 OCR";
+            case "off":
+                return "已关闭";
+            default:
+                return "未配置";
+        }
+    }
+
+    /** 视觉链路 - 本机 Ollama 服务地址（独立配置，不继承文字链路） */
+    public static String visionOllamaBaseUrl() {
+        return trimSlash(value("ai.vision.ollama.baseUrl", "AI_VISION_OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"));
+    }
+
+    /** 视觉链路 - 本机视觉模型；未配置时兼容旧版 ai.ollama.visionModel */
+    public static String visionOllamaModel() {
+        String v = value("ai.vision.ollama.model", "AI_VISION_OLLAMA_MODEL", "");
+        if (!v.isEmpty()) {
+            return v;
+        }
+        String stored = AppSettings.get("ai.ollama.visionModel");
+        if (stored != null && !stored.trim().isEmpty()) {
+            return stored.trim();
+        }
+        String prop = PROPS.getProperty("ai.ollama.visionModel");
+        return (prop == null || prop.trim().isEmpty()) ? "qwen2.5vl:7b" : prop.trim();
+    }
+
+    public static String visionOllamaKeepAlive() {
+        return value("ai.vision.ollama.keepAlive", "AI_VISION_OLLAMA_KEEP_ALIVE", "5m");
+    }
+
+    /** 视觉链路 - 云端视觉厂商（独立配置，默认 deepseek） */
+    public static String visionCloudVendor() {
+        return value("ai.vision.cloud.vendor", "AI_VISION_CLOUD_VENDOR", "deepseek").toLowerCase(Locale.ROOT);
+    }
+
+    public static String visionCloudVendorLabel() {
+        return vendorLabel(visionCloudVendor());
+    }
+
+    public static String visionCloudBaseUrl() {
+        return trimSlash(value("ai.vision.cloud.baseUrl", "AI_VISION_CLOUD_BASE_URL",
+                cloudVendorBaseUrl(visionCloudVendor())));
+    }
+
+    public static String visionCloudApiKey() {
+        return value("ai.vision.cloud.apiKey", "AI_VISION_CLOUD_API_KEY", "");
+    }
+
+    public static boolean hasVisionCloudKey() {
+        return !visionCloudApiKey().isEmpty();
+    }
+
+    public static String visionCloudModel() {
+        return value("ai.vision.cloud.model", "AI_VISION_CLOUD_MODEL", cloudVendorModel(visionCloudVendor()));
+    }
+
+    /** 视觉链路单次请求超时（秒） */
+    public static int visionTimeoutSeconds() {
+        return parseInt(value("ai.vision.timeoutSeconds", "AI_VISION_TIMEOUT_SECONDS", "180"), 180);
     }
 
     /** 视觉模型单次最大输出 token（复杂公式题比纯文本长） */
@@ -304,6 +389,18 @@ public final class AiConfig {
         } catch (Exception e) {
             return 0.1;
         }
+    }
+
+    // ---------------- 识图增强 ----------------
+
+    /** 两段式识别：先把图片转写成文字，再交给文字模型结构化；关闭则回到一次性 JSON */
+    public static boolean twoStageRecognize() {
+        return !"false".equalsIgnoreCase(value("ai.ocr.twoStage", "AI_OCR_TWO_STAGE", "true"));
+    }
+
+    /** 识图前的图片预处理：EXIF 纠正、分辨率归一化、超长图切带 */
+    public static boolean imagePreprocess() {
+        return !"false".equalsIgnoreCase(value("ai.ocr.preprocess", "AI_OCR_PREPROCESS", "true"));
     }
 
     // ---------------- 通用参数 ----------------
@@ -382,9 +479,34 @@ public final class AiConfig {
         return "local-rule";
     }
 
-    /** 识图任务使用的模型名：固定本机 Ollama 视觉模型 */
-    public static String visionModelName(String provider) {
-        return ollamaVisionModel();
+    /** 视觉任务使用的模型名（按视觉链路模式解析） */
+    public static String visionModelName(String visionMode) {
+        if ("cloud".equals(visionMode)) {
+            return visionCloudModel();
+        }
+        if ("ollama".equals(visionMode)) {
+            return visionOllamaModel();
+        }
+        if ("local-ocr".equals(visionMode)) {
+            return "local-ocr";
+        }
+        return "off";
+    }
+
+    /** 视觉任务使用的 Base URL */
+    public static String visionBaseUrl(String visionMode) {
+        if ("cloud".equals(visionMode)) {
+            return visionCloudBaseUrl();
+        }
+        if ("ollama".equals(visionMode)) {
+            return visionOllamaBaseUrl();
+        }
+        return "";
+    }
+
+    /** 视觉任务使用的 API Key（仅云端视觉需要） */
+    public static String visionApiKey(String visionMode) {
+        return "cloud".equals(visionMode) ? visionCloudApiKey() : "";
     }
 
     public static String baseUrl(String provider) {

@@ -93,10 +93,12 @@
       hide();
       return;
     }
-    if (d.ok && d.visionReady === false) {
-      show('识图模型未就绪',
+    if (d.ok && d.visionMode && d.visionMode !== 'off' && d.visionMode !== 'local-ocr' && d.visionReady === false) {
+      show('视觉链路未就绪',
         '文字解析正常，但图片识别所需的 ' + (d.visionModel || '视觉模型')
-        + ' 未就绪，拍照上传会退回本地规则。' + (d.reason ? '原因：' + d.reason : '请执行 ollama pull ' + (d.visionModel || '视觉模型')),
+        + ' 未就绪，拍照上传会退回本地规则。'
+        + (d.visionReason ? '原因：' + d.visionReason
+          : (d.visionMode === 'ollama' ? '请执行 ollama pull ' + (d.visionModel || '视觉模型') : '请检查视觉链路配置')),
         'warn');
       return;
     }
@@ -109,8 +111,8 @@
     const title = isLocal ? '当前没有可用的 AI 模型，已退回本地规则模式' : label + ' 没有响应';
     let text = d.reason || '未知原因';
     text += isLocal
-      ? '。AI 解析、学习总结与对话会使用本地规则模板生成，内容会比较简单。'
-      : '。此时生成解析、学习总结、图片识别会自动退回本地规则，结果可能不准确；请检查模型服务后点「重新检测」。';
+      ? '。文字解析、学习总结与对话会使用本地规则模板生成，内容会比较简单。'
+      : '。此时文字生成会自动退回本地规则，结果可能不准确；请检查文字链路后点「重新检测」。';
     if (d.checkedAt) text += '（检测时间 ' + d.checkedAt + '）';
     show(title, text, isLocal ? 'warn' : 'error');
     if (!isLocal && opts && opts.toastOnError) {

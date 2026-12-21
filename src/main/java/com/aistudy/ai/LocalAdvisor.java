@@ -168,9 +168,9 @@ public final class LocalAdvisor {
         return "当前运行在本地规则模式，无法回答开放式问题。\n\n"
                 + "你问的是：「" + question + "」\n\n"
                 + "启用真实模型的两个办法：\n"
-                + "1. 在 src/main/resources/ai.properties 中填写 ai.deepseek.apiKey（DeepSeek 官方 API）；\n"
-                + "2. 安装本机 Ollama（https://ollama.com），执行 ollama pull qwen2.5vl:7b 后把 ai.provider 设为 ollama。\n"
-                + "配置完成后重启服务即可。";
+                + "1. 在「设置 → 文字链路」填写云端 API Key（如 DeepSeek），或配置 ai.cloud.apiKey；\n"
+                + "2. 安装本机 Ollama（https://ollama.com），执行 ollama pull qwen3:8b 后把 ai.provider 设为 ollama。\n"
+                + "识图功能请在「设置 → 视觉链路」单独配置。配置完成后重启服务即可。";
     }
 
     private static long toLong(Object v) {

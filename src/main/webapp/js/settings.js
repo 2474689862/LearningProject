@@ -24,7 +24,11 @@
     vendors: [],
     hasCloudKey: false,
     cloudKeyMasked: '',
-    clearKey: false
+    clearKey: false,
+    visionMode: 'ollama',
+    visionHasKey: false,
+    visionKeyMasked: '',
+    clearVisionKey: false
   };
 
   var searchTier = localStorage.getItem(LS.searchTier) === 'anysearch' ? 'anysearch' : 'default';
@@ -72,13 +76,32 @@
     });
     $('cloud-model').addEventListener('input', syncDsPick);
 
-    $('local-plan').addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-localplan]');
+    $('vision-mode-group').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-vision-mode]');
       if (!btn) return;
-      applyLocalPlan(btn.dataset.localplan);
+      setVisionMode(btn.dataset.visionMode);
     });
-    $('ollama-text').addEventListener('input', syncLocalPlan);
-    $('ollama-vision').addEventListener('input', syncLocalPlan);
+    $('vision-vendor').addEventListener('change', function () {
+      var v = findVendor(this.value);
+      if (!v) return;
+      $('vision-cloud-base').value = v.baseUrl;
+      $('vision-cloud-model').value = v.model;
+      renderVisionVendorNote(v);
+    });
+    $('vision-key-eye').addEventListener('click', function () {
+      var el = $('vision-cloud-key');
+      var show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      this.textContent = show ? '隐藏' : '显示';
+    });
+    $('vision-key-clear').addEventListener('click', function () {
+      $('vision-cloud-key').value = '';
+      state.clearVisionKey = true;
+      $('vision-key-hint').textContent = '保存后会清除已保存的视觉 Key（回落到 ai.properties）';
+    });
+    $('vision-cloud-key').addEventListener('input', function () {
+      state.clearVisionKey = false;
+    });
 
     $('key-eye').addEventListener('click', function () {
       var el = $('cloud-key');
@@ -100,7 +123,8 @@
     $('save-ai').addEventListener('click', saveAi);
     $('test-ai').addEventListener('click', testAi);
     $('reset-ai').addEventListener('click', resetAi);
-    $('save-ocr').addEventListener('click', saveOcr);
+    $('save-vision').addEventListener('click', saveVision);
+    $('test-vision').addEventListener('click', testVision);
 
     $('katex-on').addEventListener('change', function () {
       localStorage.setItem(LS.katex, this.checked ? '1' : '0');
@@ -159,6 +183,8 @@
     state.vendors = d.vendors || [];
     state.hasCloudKey = !!d.hasCloudKey;
     state.cloudKeyMasked = d.cloudApiKeyMasked || '';
+    state.visionHasKey = !!d.hasVisionCloudKey;
+    state.visionKeyMasked = d.visionCloudApiKeyMasked || '';
 
     fillVendors(d.vendor);
     $('cloud-base').value = d.cloudBaseUrl || '';
@@ -172,15 +198,27 @@
 
     $('ollama-base').value = d.ollamaBaseUrl || '';
     $('ollama-text').value = d.ollamaTextModel || '';
-    $('ollama-vision').value = d.ollamaVisionModel || '';
     $('keep-alive').value = d.keepAlive || '';
     $('single-model').checked = d.singleModel !== false;
-    syncLocalPlan();
 
     $('timeout').value = d.timeoutSeconds;
     $('max-tokens').value = d.maxTokens;
     $('temperature').value = d.temperature;
 
+    // 视觉链路（独立配置）
+    $('vision-ollama-base').value = d.visionOllamaBaseUrl || '';
+    $('vision-ollama-model').value = d.visionOllamaModel || '';
+    $('vision-keep-alive').value = d.visionOllamaKeepAlive || '';
+    fillVisionVendors(d.visionCloudVendor);
+    $('vision-cloud-base').value = d.visionCloudBaseUrl || '';
+    $('vision-cloud-model').value = d.visionCloudModel || '';
+    $('vision-cloud-key').value = '';
+    $('vision-cloud-key').placeholder = state.visionKeyMasked || '尚未配置，请填写视觉 API Key';
+    $('vision-key-hint').textContent = state.visionHasKey
+      ? '已保存 ' + state.visionKeyMasked + '（来源：'
+        + (d.visionCloudKeySource === 'settings' ? '设置页' : 'ai.properties') + '）；留空表示不修改'
+      : '尚未配置视觉 Key，选择「云端视觉 API」前需要先填写';
+    $('vision-timeout').value = d.visionTimeoutSeconds;
     $('two-stage').checked = d.twoStage !== false;
     $('preprocess').checked = d.preprocess !== false;
     $('vision-max-tokens').value = d.visionMaxTokens;
@@ -203,14 +241,29 @@
       : '当前全部沿用 ai.properties';
 
     renderVendorNote(findVendor(d.vendor));
+    renderVisionVendorNote(findVendor(d.visionCloudVendor));
     syncDsPick();
     setProvider(d.provider || 'ollama', true);
+    setVisionMode(d.visionMode || 'ollama', true);
     $('ollama-state').textContent = d.ollamaReachable ? '服务可连接' : '服务不可连接';
     $('ollama-state').className = 'badge ' + (d.ollamaReachable ? 'ok' : 'off');
+    $('vision-ollama-state').textContent = d.visionOllamaReachable
+      ? (d.visionOllamaModelReady ? '服务可连接 · 模型就绪' : '服务可连接 · 模型未拉取')
+      : '服务不可连接';
+    $('vision-ollama-state').className = 'badge ' + (d.visionOllamaReachable && d.visionOllamaModelReady ? 'ok' : 'off');
   }
 
   function fillVendors(selected) {
     var sel = $('vendor');
+    sel.innerHTML = state.vendors.map(function (v) {
+      var tag = v.level === 'best' ? '最佳适配' : (v.level === 'limited' ? '功能受限' : '未适配');
+      return '<option value="' + v.id + '">' + escapeHtml(v.name) + '（' + tag + '）</option>';
+    }).join('');
+    sel.value = selected || 'deepseek';
+  }
+
+  function fillVisionVendors(selected) {
+    var sel = $('vision-vendor');
     sel.innerHTML = state.vendors.map(function (v) {
       var tag = v.level === 'best' ? '最佳适配' : (v.level === 'limited' ? '功能受限' : '未适配');
       return '<option value="' + v.id + '">' + escapeHtml(v.name) + '（' + tag + '）</option>';
@@ -235,30 +288,6 @@
     });
   }
 
-  /* 本地模型方案：完整（qwen3 + qwen2.5vl）/ 轻量（文字与识图共用 qwen2.5vl） */
-  function syncLocalPlan() {
-    var text = $('ollama-text').value.trim().toLowerCase();
-    var vision = $('ollama-vision').value.trim().toLowerCase();
-    var light = text !== '' && text === vision;
-    document.querySelectorAll('[data-localplan]').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.localplan === (light ? 'light' : 'full'));
-    });
-    $('local-plan-hint').textContent = light
-      ? '文字与识图共用一个模型：磁盘约 6 GB，显存占用最小；文字能力弱于 qwen3:8b。'
-      : '两个模型各司其职：磁盘约 11 GB；8 GB 显卡请保持「同一时刻只加载一个模型」。';
-  }
-
-  function applyLocalPlan(plan) {
-    if (plan === 'light') {
-      $('ollama-text').value = 'qwen2.5vl:7b';
-      $('ollama-vision').value = 'qwen2.5vl:7b';
-    } else {
-      $('ollama-text').value = 'qwen3:8b';
-      $('ollama-vision').value = 'qwen2.5vl:7b';
-    }
-    syncLocalPlan();
-  }
-
   function renderVendorNote(v) {
     var badge = $('vendor-level');
     var note = $('vendor-note');
@@ -271,20 +300,45 @@
       badge.textContent = '最佳适配';
       badge.className = 'badge ok';
       note.className = 'notice good';
-      note.textContent = '该厂商已完整适配：解析、问答、总结、分类等文字功能可以直接使用。'
-        + '识图仍走本机 Ollama 视觉模型（云端厂商暂无通用的公网视觉接口）。';
+      note.textContent = '该厂商已完整适配：解析、问答、总结、分类等文字功能可以直接使用。';
     } else if (v.level === 'limited') {
       badge.textContent = '可选 · 功能受限';
       badge.className = 'badge warn';
       note.className = 'notice warn';
       note.textContent = '协议与 OpenAI 兼容，文字功能通常可用；但鉴权细节、参数名与 JSON 输出未逐个验证，'
-        + '出现 400/兼容问题时请切回 DeepSeek。识图同样走本机 Ollama。';
+        + '出现 400/兼容问题时请切回 DeepSeek。';
     } else {
       badge.textContent = '未适配 · 不建议';
       badge.className = 'badge danger';
       note.className = 'notice danger';
       note.textContent = '该厂商使用非 OpenAI 协议（鉴权方式、接口路径、消息结构都不同），当前实现无法直接对接，'
         + '调用大概率失败。建议选择 DeepSeek，或使用「自定义 OpenAI 兼容网关」。';
+    }
+  }
+
+  function renderVisionVendorNote(v) {
+    var badge = $('vision-vendor-level');
+    var note = $('vision-vendor-note');
+    if (!v) {
+      badge.textContent = '';
+      note.textContent = '';
+      return;
+    }
+    if (v.level === 'best') {
+      badge.textContent = '最佳适配';
+      badge.className = 'badge ok';
+      note.className = 'notice good';
+      note.textContent = '使用独立的视觉链路 Base URL、Key 与模型；请确认所选模型支持图片输入。';
+    } else if (v.level === 'limited') {
+      badge.textContent = '可选 · 功能受限';
+      badge.className = 'badge warn';
+      note.className = 'notice warn';
+      note.textContent = '协议与 OpenAI 兼容，但视觉能力与鉴权细节未逐个验证；失败时请改用 DeepSeek 或本机视觉模型。';
+    } else {
+      badge.textContent = '未适配 · 不建议';
+      badge.className = 'badge danger';
+      note.className = 'notice danger';
+      note.textContent = '该厂商使用非 OpenAI 协议，当前视觉链路无法直接对接；建议选择 DeepSeek、本机 Ollama 或本地 OCR。';
     }
   }
 
@@ -298,16 +352,33 @@
     $('cloud-box').classList.toggle('hidden', !cloudOn);
     $('local-box').classList.toggle('hidden', !localOn);
     $('provider-hint').textContent = {
-      ollama: '所有 AI 任务都走本机模型；'
-        + ($('ollama-text').value.trim() === $('ollama-vision').value.trim()
-          ? '文字与识图共用一个模型。'
-          : '切换文字/识图时会卸载另一个模型释放显存。'),
-      cloud: '文字任务走云端；识图固定走本机 Ollama 视觉模型。',
+      ollama: '文字任务走本机 Ollama 文字模型；识图由下方「视觉链路」单独配置。',
+      cloud: '文字任务走云端 API；识图由下方「视觉链路」单独配置。',
       auto: '有云端 Key 时优先云端，否则用本机 Ollama，都没有就退回本地规则模板。',
-      local: '完全不用模型，所有回答由本地规则模板生成（不联网、无模型调用）。'
+      local: '文字任务完全不用模型，所有回答由本地规则模板生成（不联网、无模型调用）。'
     }[state.provider] || '';
     if (!silent && cloudOn && !state.hasCloudKey) {
       toast('云端模式需要填写 API Key', 'error');
+    }
+  }
+
+  function setVisionMode(mode, silent) {
+    state.visionMode = mode || 'ollama';
+    document.querySelectorAll('[data-vision-mode]').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.visionMode === state.visionMode);
+    });
+    $('vision-ollama-box').classList.toggle('hidden', state.visionMode !== 'ollama');
+    $('vision-cloud-box').classList.toggle('hidden', state.visionMode !== 'cloud');
+    $('vision-local-ocr-box').classList.toggle('hidden', state.visionMode !== 'local-ocr');
+    $('vision-off-box').classList.toggle('hidden', state.visionMode !== 'off');
+    $('vision-mode-hint').textContent = {
+      ollama: '图片识别走本机 Ollama 视觉模型；服务地址与模型独立于文字链路。',
+      cloud: '图片识别走独立的云端视觉 API，需要单独填写 Base URL、API Key 与模型。',
+      'local-ocr': '使用本地 OCR 提取文字并快速填写题干（尚未启用）。',
+      off: '关闭图片识别，上传页会提示不可用或退回本地规则。'
+    }[state.visionMode] || '';
+    if (!silent && state.visionMode === 'cloud' && !state.visionHasKey) {
+      toast('云端视觉需要填写独立的 API Key', 'error');
     }
   }
 
@@ -319,23 +390,42 @@
       'ai.cloud.model': $('cloud-model').value.trim(),
       'ai.ollama.baseUrl': $('ollama-base').value.trim(),
       'ai.ollama.textModel': $('ollama-text').value.trim(),
-      'ai.ollama.visionModel': $('ollama-vision').value.trim(),
       'ai.ollama.keepAlive': $('keep-alive').value.trim(),
       'ai.ollama.singleModel': $('single-model').checked ? 'true' : 'false',
       'ai.timeout.seconds': $('timeout').value,
       'ai.max.tokens': $('max-tokens').value,
-      'ai.temperature': $('temperature').value,
-      'ai.ocr.twoStage': $('two-stage').checked ? 'true' : 'false',
-      'ai.ocr.preprocess': $('preprocess').checked ? 'true' : 'false',
-      'ai.vision.maxTokens': $('vision-max-tokens').value,
-      'ai.vision.numCtx': $('vision-num-ctx').value,
-      'ai.vision.temperature': $('vision-temperature').value
+      'ai.temperature': $('temperature').value
     };
     var key = $('cloud-key').value.trim();
     if (key) {
       payload['ai.cloud.apiKey'] = key;
     } else if (state.clearKey) {
       payload['ai.cloud.apiKey'] = '';
+    }
+    return payload;
+  }
+
+  function collectVision() {
+    var payload = {
+      'ai.vision.mode': state.visionMode,
+      'ai.vision.ollama.baseUrl': $('vision-ollama-base').value.trim(),
+      'ai.vision.ollama.model': $('vision-ollama-model').value.trim(),
+      'ai.vision.ollama.keepAlive': $('vision-keep-alive').value.trim(),
+      'ai.vision.cloud.vendor': $('vision-vendor').value,
+      'ai.vision.cloud.baseUrl': $('vision-cloud-base').value.trim(),
+      'ai.vision.cloud.model': $('vision-cloud-model').value.trim(),
+      'ai.vision.timeoutSeconds': $('vision-timeout').value,
+      'ai.ocr.twoStage': $('two-stage').checked ? 'true' : 'false',
+      'ai.ocr.preprocess': $('preprocess').checked ? 'true' : 'false',
+      'ai.vision.maxTokens': $('vision-max-tokens').value,
+      'ai.vision.numCtx': $('vision-num-ctx').value,
+      'ai.vision.temperature': $('vision-temperature').value
+    };
+    var key = $('vision-cloud-key').value.trim();
+    if (key) {
+      payload['ai.vision.cloud.apiKey'] = key;
+    } else if (state.clearVisionKey) {
+      payload['ai.vision.cloud.apiKey'] = '';
     }
     return payload;
   }
@@ -365,10 +455,21 @@
 
   async function testAi() {
     var box = $('test-result');
-    box.innerHTML = '<div class="test-box">正在测试当前生效的模型…</div>';
+    box.innerHTML = '<div class="test-box">正在测试文字与视觉链路…</div>';
     try {
       var res = await Api.get('api/settingsTestAi.action');
       renderTest(res.data || {});
+    } catch (e) {
+      box.innerHTML = '<div class="test-box fail"><b>测试失败</b><p>' + escapeHtml(e.message) + '</p></div>';
+    }
+  }
+
+  async function testVision() {
+    var box = $('test-vision-result');
+    box.innerHTML = '<div class="test-box">正在测试视觉链路…</div>';
+    try {
+      var res = await Api.get('api/settingsTestAi.action');
+      renderVisionTest(res.data || {});
     } catch (e) {
       box.innerHTML = '<div class="test-box fail"><b>测试失败</b><p>' + escapeHtml(e.message) + '</p></div>';
     }
@@ -378,18 +479,44 @@
     var box = $('test-result');
     var ok = !!d.ok;
     var head = ok
-      ? '连接正常 · ' + (d.providerLabel || d.provider) + ' · ' + (d.model || '')
-      : '连接失败 · ' + (d.providerLabel || d.provider || '');
+      ? '文字链路正常 · ' + (d.providerLabel || d.provider) + ' · ' + (d.model || '')
+      : '文字链路失败 · ' + (d.providerLabel || d.provider || '');
     var lines = [];
     if (ok) {
       lines.push('响应耗时 ' + (d.latencyMs || 0) + ' ms');
     } else if (d.reason) {
       lines.push(d.reason);
     }
-    if (d.visionModel) {
-      lines.push('识图模型 ' + d.visionModel + '：' + (d.visionReady ? '就绪' : '未就绪（上传识图会失败）'));
+    if (d.visionMode) {
+      lines.push('视觉链路：' + (d.visionProviderLabel || d.visionMode)
+        + (d.visionMode === 'off' || d.visionMode === 'local-ocr' ? ''
+          : ' · ' + (d.visionModel || '') + '：' + (d.visionReady ? '就绪' : '未就绪'
+            + (d.visionReason ? '（' + d.visionReason + '）' : ''))));
     }
     if (d.hint) lines.push(d.hint);
+    box.innerHTML = '<div class="test-box ' + (ok ? 'ok' : 'fail') + '">'
+      + '<b>' + escapeHtml(head) + '</b>'
+      + lines.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('')
+      + '</div>';
+  }
+
+  function renderVisionTest(d) {
+    var box = $('test-vision-result');
+    var mode = d.visionMode || '';
+    var ok = mode !== 'off' && mode !== 'local-ocr' && !!d.visionReady;
+    var head = ok
+      ? '视觉链路正常 · ' + (d.visionProviderLabel || mode) + ' · ' + (d.visionModel || '')
+      : '视觉链路未就绪 · ' + (d.visionProviderLabel || mode || '');
+    var lines = [];
+    if (mode === 'off') {
+      lines.push('识图链路已关闭');
+    } else if (mode === 'local-ocr') {
+      lines.push('本地 OCR 尚未启用');
+    } else if (ok) {
+      lines.push('视觉模型就绪' + (d.visionLatencyMs ? '，响应耗时 ' + d.visionLatencyMs + ' ms' : ''));
+    } else {
+      lines.push(d.visionReason || '未知原因');
+    }
     box.innerHTML = '<div class="test-box ' + (ok ? 'ok' : 'fail') + '">'
       + '<b>' + escapeHtml(head) + '</b>'
       + lines.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('')
@@ -438,27 +565,26 @@
     }
   }
 
-  /* ---------------- 识图（全局） ---------------- */
-  async function saveOcr() {
-    var btn = $('save-ocr');
+  /* ---------------- 视觉链路（全局，独立配置） ---------------- */
+  async function saveVision() {
+    var v = findVendor($('vision-vendor').value);
+    if (state.visionMode === 'cloud' && v && v.level === 'unsupported') {
+      if (!window.confirm('「' + v.name + '」未适配，视觉调用大概率直接失败。仍要保存吗？')) return;
+    }
+    var btn = $('save-vision');
     btn.disabled = true;
     btn.textContent = '保存中…';
     try {
-      await Api.post('api/settingsSave.action', {
-        data: JSON.stringify({
-          'ai.ocr.twoStage': $('two-stage').checked ? 'true' : 'false',
-          'ai.ocr.preprocess': $('preprocess').checked ? 'true' : 'false',
-          'ai.vision.maxTokens': $('vision-max-tokens').value,
-          'ai.vision.numCtx': $('vision-num-ctx').value,
-          'ai.vision.temperature': $('vision-temperature').value
-        })
-      });
-      toast('识图设置已保存', 'success');
+      await Api.post('api/settingsSave.action', { data: JSON.stringify(collectVision()) });
+      state.clearVisionKey = false;
+      toast('视觉链路设置已保存', 'success');
+      showMsg('');
+      await loadSettings();
     } catch (e) {
       showMsg('保存失败：' + e.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = '保存识图设置';
+      btn.textContent = '保存视觉链路设置';
     }
   }
 
@@ -617,14 +743,20 @@
     var overrides = d.overridden || {};
     var rows = [
       ['数据库', (d.dbName || '') + ' · ' + (d.dbUrl || '')],
-      ['生效提供方', (d.providerLabel || '') + '（配置值：' + (d.provider || '') + '）'],
+      ['文字链路', (d.providerLabel || '') + '（配置值：' + (d.provider || '') + '）'],
       ['文字模型', d.model || ''],
-      ['识图模型', (d.visionModel || '') + '（固定本机）'],
-      ['云端厂商', d.cloudVendor || ''],
-      ['云端 Key', d.cloudKeyConfigured
+      ['文字云端厂商', d.cloudVendor || ''],
+      ['文字云端 Key', d.cloudKeyConfigured
         ? '已配置（' + (d.cloudKeySource === 'settings' ? '设置页' : 'ai.properties') + '）'
         : '未配置'],
-      ['本机 Ollama', d.ollamaReachable ? '可连接' : '不可连接'],
+      ['文字 Ollama', d.ollamaReachable ? '可连接' : '不可连接'],
+      ['视觉链路', (d.visionProviderLabel || '') + '（模式：' + (d.visionMode || '') + '）'],
+      ['视觉模型', d.visionModel || ''],
+      ['视觉云端厂商', d.visionCloudVendor || ''],
+      ['视觉云端 Key', d.visionCloudKeyConfigured
+        ? '已配置（' + (d.visionCloudKeySource === 'settings' ? '设置页' : 'ai.properties') + '）'
+        : '未配置'],
+      ['视觉 Ollama', d.visionOllamaReachable ? '可连接' : '不可连接'],
       ['上传目录', d.uploadsPath || '未获取到'],
       ['页面覆盖项', Object.keys(overrides).length + ' 项' + (Object.keys(overrides).length
         ? '：' + Object.keys(overrides).join(', ') : '')]

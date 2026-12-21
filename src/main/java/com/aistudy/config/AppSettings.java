@@ -23,7 +23,7 @@ public final class AppSettings {
 
     /** 需要加密落库的键：接口只回掩码，不回明文 */
     private static final Set<String> SECRET_KEYS = Collections.unmodifiableSet(
-            new HashSet<>(Arrays.asList("ai.cloud.apiKey")));
+            new HashSet<>(Arrays.asList("ai.cloud.apiKey", "ai.vision.cloud.apiKey")));
 
     private static final SettingDao DAO = new SettingDao();
 

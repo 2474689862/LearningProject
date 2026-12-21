@@ -31,15 +31,15 @@
   <div class="page-head">
     <div>
       <h1>设置</h1>
-      <p class="sub">AI 服务、识图、联网校验、学习偏好与账号数据，全部集中在这里</p>
+      <p class="sub">文字链路、视觉链路、联网校验、学习偏好与账号数据，全部集中在这里</p>
     </div>
     <span class="hint" id="head-state"></span>
   </div>
 
   <div class="settings-layout">
     <aside class="settings-side">
-      <a href="#g-ai" class="active">AI 服务</a>
-      <a href="#g-ocr">识图与公式</a>
+      <a href="#g-ai" class="active">文字链路</a>
+      <a href="#g-ocr">视觉链路</a>
       <a href="#g-search">联网校验</a>
       <a href="#g-learn">学习偏好</a>
       <a href="#g-account">账号与数据</a>
@@ -49,15 +49,15 @@
     <div class="settings-main">
       <div class="msg" id="msg"></div>
 
-      <!-- ================= 1. AI 服务 ================= -->
+      <!-- ================= 1. 文字链路 ================= -->
       <section class="card setting-card" id="g-ai">
         <div class="card-title">
-          <h3>AI 服务</h3>
-          <span class="hint">保存后立即生效，不用重启 Tomcat</span>
+          <h3>文字链路</h3>
+          <span class="hint">解析、问答、总结、分类等文字任务；保存后立即生效</span>
         </div>
 
         <div class="field">
-          <label>运行模式</label>
+          <label>文字运行模式</label>
           <div class="tier-group" id="provider-group">
             <button type="button" class="tier-btn" data-provider="ollama">本地 Ollama</button>
             <button type="button" class="tier-btn" data-provider="cloud">云端 API</button>
@@ -106,15 +106,7 @@
         </div>
 
         <div id="local-box" class="sub-box">
-          <div class="box-head"><b>本机 Ollama</b><span class="badge" id="ollama-state"></span></div>
-          <div class="field">
-            <label>本地模型方案</label>
-            <div class="tier-group" id="local-plan">
-              <button type="button" class="tier-btn" data-localplan="full">完整 · qwen3 + qwen2.5vl</button>
-              <button type="button" class="tier-btn" data-localplan="light">轻量 · 仅 qwen2.5vl</button>
-            </div>
-            <p class="hint" id="local-plan-hint"></p>
-          </div>
+          <div class="box-head"><b>本机 Ollama（文字）</b><span class="badge" id="ollama-state"></span></div>
           <div class="field">
             <label>服务地址</label>
             <input type="text" id="ollama-base" placeholder="http://127.0.0.1:11434/v1" autocomplete="off">
@@ -125,22 +117,15 @@
               <input type="text" id="ollama-text" placeholder="qwen3:8b" autocomplete="off">
             </div>
             <div class="field">
-              <label>视觉模型（识图）</label>
-              <input type="text" id="ollama-vision" placeholder="qwen2.5vl:7b" autocomplete="off">
-            </div>
-          </div>
-          <div class="row">
-            <div class="field">
               <label>空闲常驻时间（keep_alive）</label>
               <input type="text" id="keep-alive" placeholder="5m" autocomplete="off">
             </div>
-            <div class="field">
-              <label>显存调度</label>
-              <label class="check">
-                <input type="checkbox" id="single-model">
-                <span>同一时刻只加载一个模型（切换时自动卸载另一个）</span>
-              </label>
-            </div>
+          </div>
+          <div class="field">
+            <label class="check">
+              <input type="checkbox" id="single-model">
+              <span>同一时刻只加载一个模型（文字/识图都在本机 Ollama 时生效，切换时自动卸载另一个）</span>
+            </label>
           </div>
         </div>
 
@@ -167,11 +152,99 @@
         <div id="test-result"></div>
       </section>
 
-      <!-- ================= 2. 识图与公式 ================= -->
+      <!-- ================= 2. 视觉链路 ================= -->
       <section class="card setting-card" id="g-ocr">
         <div class="card-title">
-          <h3>识图与公式</h3>
-          <span class="hint">识图固定使用本机 Ollama 视觉模型</span>
+          <h3>视觉链路（识图）</h3>
+          <span class="hint">与文字链路独立配置；未配置或关闭时图片识别会提示不可用</span>
+        </div>
+
+        <div class="field">
+          <label>识图模式</label>
+          <div class="tier-group" id="vision-mode-group">
+            <button type="button" class="tier-btn" data-vision-mode="ollama">本机 Ollama</button>
+            <button type="button" class="tier-btn" data-vision-mode="cloud">云端视觉 API</button>
+            <button type="button" class="tier-btn" data-vision-mode="local-ocr">本地 OCR</button>
+            <button type="button" class="tier-btn" data-vision-mode="off">关闭识图</button>
+          </div>
+          <p class="hint" id="vision-mode-hint"></p>
+        </div>
+
+        <div id="vision-ollama-box" class="sub-box">
+          <div class="box-head"><b>本机 Ollama 视觉</b><span class="badge" id="vision-ollama-state"></span></div>
+          <div class="row">
+            <div class="field">
+              <label>服务地址</label>
+              <input type="text" id="vision-ollama-base" placeholder="http://127.0.0.1:11434/v1" autocomplete="off">
+            </div>
+            <div class="field">
+              <label>视觉模型</label>
+              <input type="text" id="vision-ollama-model" placeholder="qwen2.5vl:7b" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label>空闲常驻时间（keep_alive）</label>
+            <input type="text" id="vision-keep-alive" placeholder="5m" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="vision-cloud-box" class="sub-box">
+          <div class="box-head"><b>云端视觉 API</b><span class="badge" id="vision-vendor-level"></span></div>
+          <div class="row">
+            <div class="field">
+              <label>厂商</label>
+              <select id="vision-vendor"></select>
+            </div>
+            <div class="field">
+              <label>模型</label>
+              <input type="text" id="vision-cloud-model" list="vision-model-list" autocomplete="off">
+              <datalist id="vision-model-list">
+                <option value="deepseek-flash"></option>
+                <option value="deepseek-v4-pro"></option>
+              </datalist>
+            </div>
+          </div>
+          <div class="notice" id="vision-vendor-note"></div>
+          <div class="field">
+            <label>Base URL</label>
+            <input type="text" id="vision-cloud-base" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+          </div>
+          <div class="field">
+            <label>API Key</label>
+            <div class="input-row">
+              <input type="password" id="vision-cloud-key" autocomplete="new-password" maxlength="300">
+              <button class="btn btn-sm btn-ghost" type="button" id="vision-key-eye">显示</button>
+              <button class="btn btn-sm btn-ghost" type="button" id="vision-key-clear">清除</button>
+            </div>
+            <p class="hint" id="vision-key-hint"></p>
+          </div>
+        </div>
+
+        <div id="vision-local-ocr-box" class="sub-box">
+          <div class="notice warn">本地 OCR 尚未启用（后续版本接入 RapidOCR）。当前选择此项时，图片识别会提示不可用。</div>
+        </div>
+
+        <div id="vision-off-box" class="sub-box">
+          <div class="notice">识图链路已关闭，上传图片识别会提示不可用或退回本地规则。</div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>识图超时（秒）</label>
+            <input type="number" id="vision-timeout" min="5" max="600">
+          </div>
+          <div class="field">
+            <label>视觉最大输出 token</label>
+            <input type="number" id="vision-max-tokens" min="64" max="32000">
+          </div>
+          <div class="field">
+            <label>视觉上下文长度</label>
+            <input type="number" id="vision-num-ctx" min="512" max="131072" step="512">
+          </div>
+          <div class="field">
+            <label>视觉温度</label>
+            <input type="number" id="vision-temperature" min="0" max="2" step="0.1">
+          </div>
         </div>
         <div class="row">
           <div class="field">
@@ -187,20 +260,6 @@
               <span>识图前预处理图片</span>
             </label>
             <p class="hint">纠正拍照方向、统一分辨率、超长图切带</p>
-          </div>
-        </div>
-        <div class="row">
-          <div class="field">
-            <label>视觉最大输出 token</label>
-            <input type="number" id="vision-max-tokens" min="64" max="32000">
-          </div>
-          <div class="field">
-            <label>视觉上下文长度</label>
-            <input type="number" id="vision-num-ctx" min="512" max="131072" step="512">
-          </div>
-          <div class="field">
-            <label>视觉温度</label>
-            <input type="number" id="vision-temperature" min="0" max="2" step="0.1">
           </div>
         </div>
         <div class="switch-row">
@@ -220,8 +279,10 @@
           <span class="hint">仅本机浏览器；方便核对模型读出的公式</span>
         </div>
         <div class="setting-actions">
-          <button class="btn btn-primary" type="button" id="save-ocr">保存识图设置</button>
+          <button class="btn btn-primary" type="button" id="save-vision">保存视觉链路设置</button>
+          <button class="btn" type="button" id="test-vision">测试视觉链路</button>
         </div>
+        <div id="test-vision-result"></div>
       </section>
 
       <!-- ================= 3. 联网校验 ================= -->

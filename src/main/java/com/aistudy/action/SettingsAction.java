@@ -36,6 +36,10 @@ public class SettingsAction extends BaseAction {
             "ai.ollama.baseUrl", "ai.ollama.textModel", "ai.ollama.visionModel",
             "ai.ollama.singleModel", "ai.ollama.keepAlive",
             "ai.timeout.seconds", "ai.max.tokens", "ai.temperature",
+            "ai.vision.mode",
+            "ai.vision.ollama.baseUrl", "ai.vision.ollama.model", "ai.vision.ollama.keepAlive",
+            "ai.vision.cloud.vendor", "ai.vision.cloud.baseUrl", "ai.vision.cloud.apiKey", "ai.vision.cloud.model",
+            "ai.vision.timeoutSeconds",
             "ai.ocr.twoStage", "ai.ocr.preprocess",
             "ai.vision.maxTokens", "ai.vision.numCtx", "ai.vision.temperature",
             "ai.search.enabled", "ai.search.topN",
@@ -44,6 +48,7 @@ public class SettingsAction extends BaseAction {
             "ai.search.anysearch.baseUrl", "ai.search.cache.size", "ai.search.cache.ttlMinutes"));
 
     private static final Set<String> PROVIDERS = new HashSet<>(Arrays.asList("auto", "ollama", "cloud", "local"));
+    private static final Set<String> VISION_MODES = new HashSet<>(Arrays.asList("ollama", "cloud", "local-ocr", "off"));
 
     private final AiService aiService = new AiService();
     private final AiDao aiDao = new AiDao();
@@ -70,17 +75,36 @@ public class SettingsAction extends BaseAction {
             out.put("cloudKeySource", cloudKeySource());
             out.put("ollamaBaseUrl", AiConfig.ollamaBaseUrl());
             out.put("ollamaTextModel", AiConfig.ollamaTextModel());
-            out.put("ollamaVisionModel", AiConfig.ollamaVisionModel());
             out.put("singleModel", AiConfig.singleModelOnly());
             out.put("keepAlive", AiConfig.keepAlive());
             out.put("timeoutSeconds", AiConfig.timeoutSeconds());
             out.put("maxTokens", AiConfig.maxTokens());
             out.put("temperature", AiConfig.temperature());
+
+            // 视觉链路（独立配置）
+            String visionMode = AiConfig.resolvedVisionMode();
+            out.put("visionMode", visionMode);
+            out.put("visionProviderLabel", AiConfig.visionProviderLabel(visionMode));
+            out.put("visionOllamaBaseUrl", AiConfig.visionOllamaBaseUrl());
+            out.put("visionOllamaModel", AiConfig.visionOllamaModel());
+            out.put("visionOllamaKeepAlive", AiConfig.visionOllamaKeepAlive());
+            out.put("visionOllamaReachable", AiConfig.reachable(AiConfig.visionOllamaBaseUrl()));
+            out.put("visionOllamaModelReady", AiService.modelReadyAt(AiConfig.visionOllamaBaseUrl(), AiConfig.visionOllamaModel()));
+            out.put("visionCloudVendor", AiConfig.visionCloudVendor());
+            out.put("visionCloudVendorLabel", AiConfig.visionCloudVendorLabel());
+            out.put("visionVendors", AiConfig.cloudVendors());
+            out.put("visionCloudBaseUrl", AiConfig.visionCloudBaseUrl());
+            out.put("visionCloudModel", AiConfig.visionCloudModel());
+            out.put("visionCloudApiKeyMasked", AppSettings.masked("ai.vision.cloud.apiKey"));
+            out.put("hasVisionCloudKey", AiConfig.hasVisionCloudKey());
+            out.put("visionCloudKeySource", visionCloudKeySource());
+            out.put("visionTimeoutSeconds", AiConfig.visionTimeoutSeconds());
             out.put("twoStage", AiConfig.twoStageRecognize());
             out.put("preprocess", AiConfig.imagePreprocess());
             out.put("visionMaxTokens", AiConfig.visionMaxTokens());
             out.put("visionNumCtx", AiConfig.visionNumCtx());
             out.put("visionTemperature", AiConfig.visionTemperature());
+
             out.put("searchEnabled", AiConfig.searchEnabled());
             out.put("searchTopN", AiConfig.searchTopN());
             out.put("searchDefaultMaxChars", AiConfig.searchMaxChars("default"));
@@ -93,7 +117,6 @@ public class SettingsAction extends BaseAction {
             out.put("overriddenKeys", new ArrayList<>(AppSettings.overriddenKeys()));
             out.put("ollamaReachable", AiConfig.reachable(AiConfig.ollamaBaseUrl()));
             out.put("textModelReady", AiService.modelReady("ollama", AiConfig.ollamaTextModel()));
-            out.put("visionModelReady", AiService.modelReady("ollama", AiConfig.ollamaVisionModel()));
             return ok(out);
         } catch (Exception e) {
             return fail("读取设置失败：" + e.getMessage());
@@ -130,6 +153,8 @@ public class SettingsAction extends BaseAction {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("resolvedProvider", AiConfig.resolvedProvider());
             out.put("providerLabel", AiConfig.providerLabel(AiConfig.resolvedProvider()));
+            out.put("visionMode", AiConfig.resolvedVisionMode());
+            out.put("visionProviderLabel", AiConfig.visionProviderLabel(AiConfig.resolvedVisionMode()));
             out.put("overriddenKeys", new ArrayList<>(AppSettings.overriddenKeys()));
             return ok("已保存，立即生效", out);
         } catch (Exception e) {
@@ -150,24 +175,39 @@ public class SettingsAction extends BaseAction {
             out.put("model", h.model);
             out.put("latencyMs", h.latencyMs);
             out.put("reason", h.reason == null ? "" : h.reason);
+            out.put("visionMode", h.visionMode);
+            out.put("visionProviderLabel", h.visionProviderLabel);
             out.put("visionModel", h.visionModel);
             out.put("visionReady", h.visionReady);
+            out.put("visionReason", h.visionReason == null ? "" : h.visionReason);
+            out.put("visionLatencyMs", h.visionLatencyMs);
             out.put("vendor", AiConfig.cloudVendor());
             out.put("vendorLabel", AiConfig.cloudVendorLabel());
             out.put("vendorLevel", AiConfig.cloudVendorLevel());
             out.put("ollamaReachable", AiConfig.reachable(AiConfig.ollamaBaseUrl()));
 
-            String hint;
+            StringBuilder hint = new StringBuilder();
             if ("local".equals(h.provider)) {
-                hint = "当前没有可用模型，所有 AI 功能会退回本地规则模板。";
-            } else if ("cloud".equals(h.provider)) {
-                hint = h.visionReady
-                        ? "文字任务走云端；图片识别仍走本机 Ollama 视觉模型 " + h.visionModel + "。"
-                        : "文字任务走云端；识图模型 " + h.visionModel + " 未就绪，上传图片识别会失败。";
+                hint.append("文字链路未配置模型，文字功能会退回本地规则模板。");
+            } else if (h.ok) {
+                hint.append("文字链路 ").append(AiConfig.providerLabel(h.provider))
+                        .append(" · ").append(h.model).append(" 响应正常。");
             } else {
-                hint = "文字与识图都走本机 Ollama，同一时刻只加载一个模型。";
+                hint.append("文字链路异常：").append(h.reason).append("。");
             }
-            out.put("hint", hint);
+            if ("off".equals(h.visionMode)) {
+                hint.append("识图链路已关闭。");
+            } else if ("local-ocr".equals(h.visionMode)) {
+                hint.append("本地 OCR 尚未启用。");
+            } else if (h.visionReady) {
+                hint.append("识图链路 ").append(h.visionProviderLabel)
+                        .append(" · ").append(h.visionModel).append(" 已就绪。");
+            } else {
+                hint.append("识图链路 ").append(h.visionProviderLabel)
+                        .append(" · ").append(h.visionModel).append(" 未就绪：")
+                        .append(h.visionReason).append("。");
+            }
+            out.put("hint", hint.toString());
             return ok(out);
         } catch (Exception e) {
             return fail("测试失败：" + e.getMessage());
@@ -186,11 +226,18 @@ public class SettingsAction extends BaseAction {
             out.put("resolvedProvider", AiConfig.resolvedProvider());
             out.put("providerLabel", AiConfig.providerLabel(AiConfig.resolvedProvider()));
             out.put("model", AiConfig.modelName(AiConfig.resolvedProvider()));
-            out.put("visionModel", AiConfig.visionModelName(AiConfig.resolvedProvider()));
+            String visionMode = AiConfig.resolvedVisionMode();
+            out.put("visionMode", visionMode);
+            out.put("visionProviderLabel", AiConfig.visionProviderLabel(visionMode));
+            out.put("visionModel", AiConfig.visionModelName(visionMode));
             out.put("cloudVendor", AiConfig.cloudVendorLabel());
             out.put("cloudKeyConfigured", AiConfig.hasCloudKey());
             out.put("cloudKeySource", cloudKeySource());
             out.put("ollamaReachable", AiConfig.reachable(AiConfig.ollamaBaseUrl()));
+            out.put("visionCloudVendor", AiConfig.visionCloudVendorLabel());
+            out.put("visionCloudKeyConfigured", AiConfig.hasVisionCloudKey());
+            out.put("visionCloudKeySource", visionCloudKeySource());
+            out.put("visionOllamaReachable", AiConfig.reachable(AiConfig.visionOllamaBaseUrl()));
             out.put("overridden", AppSettings.snapshot());
             out.put("recentLogs", aiDao.recent(user.id, 5));
             return ok(out);
@@ -219,11 +266,23 @@ public class SettingsAction extends BaseAction {
         return AiConfig.hasCloudKey() ? "properties" : "";
     }
 
+    private String visionCloudKeySource() {
+        if (AppSettings.get("ai.vision.cloud.apiKey") != null) {
+            return "settings";
+        }
+        return AiConfig.hasVisionCloudKey() ? "properties" : "";
+    }
+
     /** 返回第一个错误信息；全部合法返回 null */
     private String validate(Map<String, String> v) {
         String provider = v.get("ai.provider");
         if (provider != null && !provider.isEmpty() && !PROVIDERS.contains(provider.toLowerCase(Locale.ROOT))) {
-            return "运行模式不合法";
+            return "文字运行模式不合法";
+        }
+        String visionMode = v.get("ai.vision.mode");
+        if (visionMode != null && !visionMode.isEmpty()
+                && !VISION_MODES.contains(visionMode.toLowerCase(Locale.ROOT))) {
+            return "识图模式不合法";
         }
         String vendor = v.get("ai.cloud.vendor");
         if (vendor != null && !vendor.isEmpty()) {
@@ -238,11 +297,26 @@ public class SettingsAction extends BaseAction {
                 return "未知的云端厂商";
             }
         }
-        for (String key : new String[]{"ai.cloud.baseUrl", "ai.ollama.baseUrl"}) {
+        String visionVendor = v.get("ai.vision.cloud.vendor");
+        if (visionVendor != null && !visionVendor.isEmpty()) {
+            boolean known = false;
+            for (Map<String, String> item : AiConfig.cloudVendors()) {
+                if (item.get("id").equals(visionVendor)) {
+                    known = true;
+                    break;
+                }
+            }
+            if (!known) {
+                return "未知的视觉云端厂商";
+            }
+        }
+        for (String key : new String[]{"ai.cloud.baseUrl", "ai.ollama.baseUrl",
+                "ai.vision.ollama.baseUrl", "ai.vision.cloud.baseUrl"}) {
             String url = v.get(key);
             if (url != null && !url.isEmpty()
                     && !url.startsWith("http://") && !url.startsWith("https://")) {
-                return (key.contains("cloud") ? "云端" : "Ollama") + " Base URL 必须以 http:// 或 https:// 开头";
+                String label = key.contains("vision") ? "视觉" : (key.contains("cloud") ? "云端" : "Ollama");
+                return label + " Base URL 必须以 http:// 或 https:// 开头";
             }
         }
         String err = checkInt(v, "ai.timeout.seconds", 5, 600, "超时时间");
@@ -250,6 +324,10 @@ public class SettingsAction extends BaseAction {
             return err;
         }
         err = checkInt(v, "ai.max.tokens", 64, 32000, "最大输出 token");
+        if (err != null) {
+            return err;
+        }
+        err = checkInt(v, "ai.vision.timeoutSeconds", 5, 600, "识图超时时间");
         if (err != null) {
             return err;
         }

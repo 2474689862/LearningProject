@@ -198,20 +198,22 @@ public class AiAction extends BaseAction {
     private String correctAnswer;
     private String subjectName;
 
-    /** 当前 AI 运行状态 */
+    /** 当前 AI 运行状态（文字链路与视觉链路分别展示） */
     public String status() {
         try {
             User user = currentUser();
             String provider = AiConfig.resolvedProvider();
             String model = AiConfig.modelName(provider);
-            String visionModel = AiConfig.visionModelName(provider);
+            String visionMode = AiConfig.resolvedVisionMode();
+            String visionModel = AiConfig.visionModelName(visionMode);
             boolean modelReady = AiService.modelReady(provider, model);
-            // 识图固定走本机 Ollama，云端提供方也要按本地模型判断
-            boolean visionReady = AiService.modelReady("ollama", visionModel);
+            boolean visionReady = AiService.visionReadyNow();
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("provider", provider);
             data.put("providerLabel", label(provider));
             data.put("model", model);
+            data.put("visionMode", visionMode);
+            data.put("visionProviderLabel", AiConfig.visionProviderLabel(visionMode));
             data.put("visionModel", visionModel);
             data.put("visionReady", visionReady);
             data.put("singleModel", AiConfig.singleModelOnly());
@@ -221,16 +223,32 @@ public class AiAction extends BaseAction {
             data.put("cloudVendor", AiConfig.cloudVendor());
             data.put("cloudVendorLabel", AiConfig.cloudVendorLabel());
             data.put("ollamaReachable", AiConfig.reachable(AiConfig.ollamaBaseUrl()));
+            data.put("visionOllamaReachable", AiConfig.reachable(AiConfig.visionOllamaBaseUrl()));
             data.put("history", aiDao.recent(user.id, 5));
-            String tip;
+
+            String textTip;
             if ("local".equals(provider)) {
-                tip = "未检测到可用模型，当前为本地规则模式。可到「设置 → AI 服务」选择本机 Ollama 或填写云端 Key。";
-            } else if (!modelReady || !visionReady) {
-                tip = "已连接 " + label(provider) + "：文字 " + model + "（" + (modelReady ? "就绪" : "未就绪，请 ollama pull " + model)
-                        + "），识图 " + visionModel + "（" + (visionReady ? "就绪" : "未就绪，请 ollama pull " + visionModel) + "）";
+                textTip = "文字链路未配置模型，当前文字功能为本地规则模式";
+            } else if (!modelReady) {
+                textTip = "文字 " + model + " 未就绪（请 ollama pull " + model + "）";
             } else {
-                tip = "已连接 " + label(provider) + "：文字任务用 " + model + "，图片识别用 " + visionModel
-                        + (AiConfig.singleModelOnly() ? "；同一时刻只加载一个模型，切换时自动释放显存" : "");
+                textTip = "文字任务用 " + label(provider) + " · " + model;
+            }
+            String visionTip;
+            if ("off".equals(visionMode)) {
+                visionTip = "识图链路已关闭";
+            } else if ("local-ocr".equals(visionMode)) {
+                visionTip = "本地 OCR 尚未启用";
+            } else if ("cloud".equals(visionMode)) {
+                visionTip = "识图用 " + AiConfig.visionProviderLabel(visionMode) + " · " + visionModel
+                        + (visionReady ? "（Key 已配置）" : "（未配置 Key）");
+            } else {
+                visionTip = "识图用 " + AiConfig.visionProviderLabel(visionMode) + " · " + visionModel
+                        + (visionReady ? "（就绪）" : "（未就绪）");
+            }
+            String tip = textTip + "；" + visionTip;
+            if ("ollama".equals(provider) && "ollama".equals(visionMode) && AiConfig.singleModelOnly()) {
+                tip += "；文字/识图切换时自动释放显存";
             }
             data.put("tip", tip);
             return ok(data);
@@ -240,8 +258,8 @@ public class AiAction extends BaseAction {
     }
 
     /**
-     * 模型健康检查：AI 相关页面进入时自动调用一次。
-     * 真实发起一次最小对话请求，模型无响应时返回 ok=false + reason，前端据此提示用户。
+     * 模型健康检查：文字链路与视觉链路分别探测。
+     * 文字模型发一次最小对话请求；视觉链路按模式检查服务 / 模型 / Key。
      */
     public String health() {
         try {
@@ -253,25 +271,37 @@ public class AiAction extends BaseAction {
             data.put("provider", h.provider);
             data.put("providerLabel", label(h.provider));
             data.put("model", h.model);
+            data.put("visionMode", h.visionMode);
+            data.put("visionProviderLabel", h.visionProviderLabel);
             data.put("visionModel", h.visionModel);
             data.put("visionReady", h.visionReady);
+            data.put("visionReason", h.visionReason == null ? "" : h.visionReason);
+            data.put("visionLatencyMs", h.visionLatencyMs);
             data.put("busy", h.busy);
             data.put("latencyMs", h.latencyMs);
             data.put("reason", h.reason == null ? "" : h.reason);
             data.put("fallback", !h.ok);
             data.put("checkedAt", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
                     .format(new java.util.Date()));
-            String tip;
+            String textTip;
             if (h.busy) {
-                tip = "模型正在处理其他请求，本次跳过重复检测";
+                textTip = "文字模型正在处理其他请求，本次跳过重复检测";
             } else if (!h.ok) {
-                tip = "AI 生成会退回本地规则模板，结果可能不够准确";
-            } else if (!h.visionReady) {
-                tip = "文字模型 " + h.model + " 正常，识图模型 " + h.visionModel + " 未就绪";
+                textTip = "文字链路异常，AI 文字生成会退回本地规则模板";
             } else {
-                tip = "文字模型 " + h.model + " 响应正常（" + h.latencyMs + " ms），识图模型 " + h.visionModel + " 已就绪";
+                textTip = "文字 " + h.model + " 响应正常（" + h.latencyMs + " ms）";
             }
-            data.put("tip", tip);
+            String visionTip;
+            if ("off".equals(h.visionMode)) {
+                visionTip = "识图链路已关闭";
+            } else if ("local-ocr".equals(h.visionMode)) {
+                visionTip = "本地 OCR 尚未启用";
+            } else if (h.visionReady) {
+                visionTip = "识图 " + h.visionModel + " 已就绪";
+            } else {
+                visionTip = "识图 " + h.visionModel + " 未就绪：" + h.visionReason;
+            }
+            data.put("tip", textTip + "；" + visionTip);
             return ok(data);
         } catch (Exception e) {
             return fail("AI 健康检查失败：" + e.getMessage());

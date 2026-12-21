@@ -21,8 +21,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
- * AI 能力入口：统一走 OpenAI 兼容的 /chat/completions 协议。
- * DeepSeek 官方 API 与本机 Ollama 均适用；两者都不可用时退回本地规则模板。
+ * AI 能力入口：文字链路与视觉链路分开解析配置。
+ * 文字任务走 ai.provider 对应的云端 / 本机 Ollama / 本地规则；
+ * 图片识别走独立的 ai.vision.mode（本机 Ollama 视觉 / 云端视觉 / 本地 OCR / 关闭）。
  * <p>本机 Ollama 采用双模型分工：文字任务用 qwen3，图片识别用 qwen2.5vl；
  * 为避免两个模型同时占用显存，调用前会先卸载另一个模型（可通过
  * ai.ollama.singleModel=false 关闭）。qwen3 默认关闭思考过程以降低等待时间，
@@ -105,7 +106,7 @@ public class AiService {
                 MODEL_LOCK.lock();
                 locked = true;
                 // 文字任务：确保显存里是文字模型（另一个识图模型会被卸载）
-                switchModel(AiConfig.ollamaTextModel());
+                switchModel(AiConfig.ollamaTextModel(), AiConfig.ollamaBaseUrl());
             }
             String text = callChatCompletions(provider, messages, think);
             if (text == null || text.trim().isEmpty()) {
@@ -181,37 +182,64 @@ public class AiService {
     }
 
     /**
-     * 视觉识别：把图片交给本机 Ollama 视觉模型（如 qwen2.5vl）。
-     * 走 Ollama 原生 /api/chat 协议（images 传 base64），兼容性最稳。
-     * <p>识图固定走本机：即使文字任务切到云端，也仍然用本地视觉模型，
-     * 因为当前云端厂商没有可直接调用的公网视觉接口。</p>
+     * 视觉识别：按视觉链路模式（ai.vision.mode）调用独立配置的视觉服务。
+     * <ul>
+     *   <li>ollama：本机 Ollama 原生 /api/chat（images 传 base64）</li>
+     *   <li>cloud：OpenAI 兼容 /chat/completions（content blocks + image_url）</li>
+     *   <li>local-ocr：本地 OCR（阶段 6 接入，目前返回不可用）</li>
+     *   <li>off：识图已关闭</li>
+     * </ul>
+     * 视觉链路与文字链路完全独立，不继承文字链路的云端 Key / 模型。
      */
     public Result chatWithImage(String system, String user, byte[] image, Supplier<String> fallback) {
-        String provider = "ollama";
-        if (!AiConfig.reachable(AiConfig.ollamaBaseUrl())) {
+        String mode = AiConfig.resolvedVisionMode();
+        if ("off".equals(mode) || "local-ocr".equals(mode)) {
+            String reason = "off".equals(mode)
+                    ? "识图链路已关闭，请到「设置 → 视觉链路」开启"
+                    : "本地 OCR 尚未启用，请先选择本机 Ollama 或配置云端视觉 API";
             if (fallback == null) {
-                throw new AiException("图片识别固定使用本机 Ollama 视觉模型（云端提供方不支持识图）："
-                        + "请先启动 ollama serve，或在「设置 → AI 服务」检查本地模型");
+                throw new AiException(reason);
             }
             return new Result(fallback.get(), "local", "local-rule", 0L, true);
         }
+        if ("ollama".equals(mode) && !AiConfig.reachable(AiConfig.visionOllamaBaseUrl())) {
+            String reason = "无法连接本机 Ollama 视觉服务（" + AiConfig.visionOllamaBaseUrl()
+                    + "）：请先启动 ollama serve，或在「设置 → 视觉链路」检查服务地址";
+            if (fallback == null) {
+                throw new AiException(reason);
+            }
+            return new Result(fallback.get(), "local", "local-rule", 0L, true);
+        }
+        if ("cloud".equals(mode) && !AiConfig.hasVisionCloudKey()) {
+            String reason = "尚未配置视觉链路的 API Key，请在「设置 → 视觉链路」单独填写";
+            if (fallback == null) {
+                throw new AiException(reason);
+            }
+            return new Result(fallback.get(), "local", "local-rule", 0L, true);
+        }
+
         long start = System.currentTimeMillis();
         boolean locked = false;
         try {
-            MODEL_LOCK.lock();
-            locked = true;
-            // 识图任务：确保显存里是视觉模型（文字模型会被卸载）
-            switchModel(AiConfig.ollamaVisionModel());
-            String text = callOllamaVision(system, user, image);
+            String text;
+            if ("ollama".equals(mode)) {
+                MODEL_LOCK.lock();
+                locked = true;
+                // 识图任务：确保显存里是视觉模型（文字模型会被卸载）
+                switchModel(AiConfig.visionOllamaModel(), AiConfig.visionOllamaBaseUrl());
+                text = callOllamaVision(system, user, image);
+            } else {
+                text = callCloudVision(system, user, image);
+            }
             if (text == null || text.trim().isEmpty()) {
                 throw new AiException("模型返回内容为空");
             }
-            return new Result(plain(text.trim()), provider, AiConfig.visionModelName(provider),
+            return new Result(plain(text.trim()), "vision-" + mode, AiConfig.visionModelName(mode),
                     System.currentTimeMillis() - start, false);
         } catch (Exception e) {
             long cost = System.currentTimeMillis() - start;
             String reason = e.getMessage() == null ? e.toString() : e.getMessage();
-            System.err.println("[AI] 图片识别失败：" + reason);
+            System.err.println("[AI] 图片识别失败（" + mode + "）：" + reason);
             if (fallback == null) {
                 throw new AiException("图片识别失败：" + snippet(reason));
             }
@@ -224,8 +252,8 @@ public class AiService {
     }
 
     private String callOllamaVision(String system, String user, byte[] image) throws Exception {
-        URL url = new URL(nativeBase() + "/api/chat");
-        int timeoutMs = Math.max(AiConfig.timeoutSeconds(), 180) * 1000;
+        URL url = new URL(nativeBase(AiConfig.visionOllamaBaseUrl()) + "/api/chat");
+        int timeoutMs = Math.max(AiConfig.visionTimeoutSeconds(), 30) * 1000;
 
         List<Object> messages = new ArrayList<>();
         if (system != null && !system.trim().isEmpty()) {
@@ -246,19 +274,66 @@ public class AiService {
         options.put("num_ctx", AiConfig.visionNumCtx());
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", AiConfig.ollamaVisionModel());
+        payload.put("model", AiConfig.visionOllamaModel());
         payload.put("messages", messages);
         payload.put("stream", false);
-        payload.put("keep_alive", AiConfig.keepAlive());
+        payload.put("keep_alive", AiConfig.visionOllamaKeepAlive());
         payload.put("options", options);
 
-        String response = postJson(url, MAPPER.writeValueAsBytes(payload), timeoutMs);
+        String response = postJson(url, MAPPER.writeValueAsBytes(payload), timeoutMs, null);
         JsonNode root = MAPPER.readTree(response);
         JsonNode content = root.path("message").path("content");
         return content.isMissingNode() ? null : content.asText();
     }
 
-    private String postJson(URL url, byte[] body, int readTimeoutMs) throws Exception {
+    /** 云端视觉：OpenAI 兼容 content blocks（text + image_url data URL） */
+    private String callCloudVision(String system, String user, byte[] image) throws Exception {
+        String baseUrl = AiConfig.visionCloudBaseUrl();
+        URL url = new URL(baseUrl + "/chat/completions");
+        int timeoutMs = Math.max(AiConfig.visionTimeoutSeconds(), 30) * 1000;
+
+        List<Object> messages = new ArrayList<>();
+        if (system != null && !system.trim().isEmpty()) {
+            Map<String, Object> sys = new LinkedHashMap<>();
+            sys.put("role", "system");
+            sys.put("content", system);
+            messages.add(sys);
+        }
+        List<Object> content = new ArrayList<>();
+        Map<String, Object> textPart = new LinkedHashMap<>();
+        textPart.put("type", "text");
+        textPart.put("text", user);
+        content.add(textPart);
+        Map<String, Object> imagePart = new LinkedHashMap<>();
+        imagePart.put("type", "image_url");
+        Map<String, Object> imageUrl = new LinkedHashMap<>();
+        imageUrl.put("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image));
+        imageUrl.put("detail", "high");
+        imagePart.put("image_url", imageUrl);
+        content.add(imagePart);
+        Map<String, Object> userMsg = new LinkedHashMap<>();
+        userMsg.put("role", "user");
+        userMsg.put("content", content);
+        messages.add(userMsg);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", AiConfig.visionCloudModel());
+        payload.put("messages", messages);
+        payload.put("stream", false);
+        payload.put("temperature", AiConfig.visionTemperature());
+        payload.put("max_tokens", AiConfig.visionMaxTokens());
+
+        String response = postJson(url, MAPPER.writeValueAsBytes(payload), timeoutMs, AiConfig.visionCloudApiKey());
+        JsonNode root = MAPPER.readTree(response);
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
+            throw new AiException("响应格式异常 " + snippet(response));
+        }
+        JsonNode c = choices.get(0).path("message").path("content");
+        return c.isMissingNode() ? null : c.asText();
+    }
+
+    private String postJson(URL url, byte[] body, int readTimeoutMs, String apiKey) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
@@ -266,6 +341,9 @@ public class AiService {
         conn.setReadTimeout(readTimeoutMs);
         conn.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
         conn.setRequestProperty("Accept", "application/json");
+        if (apiKey != null && !apiKey.isEmpty()) {
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+        }
         try (OutputStream out = conn.getOutputStream()) {
             out.write(body);
         }
@@ -277,7 +355,7 @@ public class AiService {
         return response;
     }
 
-    /** 模型健康检查结果 */
+    /** 模型健康检查结果（文字链路 + 视觉链路分别探测） */
     public static class Health {
         public boolean ok;
         public String provider;
@@ -286,9 +364,15 @@ public class AiService {
         public String reason;
         /** 文字模型正在处理其他请求，本次跳过探测 */
         public boolean busy;
+        /** 视觉链路模式与提供方 */
+        public String visionMode = "";
+        public String visionProvider = "";
+        public String visionProviderLabel = "";
         /** 识图模型名与就绪状态 */
         public String visionModel = "";
         public boolean visionReady = true;
+        public long visionLatencyMs;
+        public String visionReason = "";
 
         public Health(boolean ok, String provider, String model, long latencyMs, String reason) {
             this.ok = ok;
@@ -304,73 +388,128 @@ public class AiService {
     private static volatile long healthCacheAt;
 
     /**
-     * 探测模型是否还在响应：发送一次 max_tokens=1 的最小对话请求。
-     * 结果缓存 60 秒，避免刷新页面反复调用；force=true 时跳过缓存（前端「重新检测」）。
+     * 分别探测文字链路与视觉链路。
+     * 文字链路发一次 max_tokens=1 的最小对话；视觉链路按模式检查服务 / 模型 / Key。
+     * 结果缓存 60 秒，force=true 时跳过缓存（前端「重新检测」或设置页测试）。
      */
     public synchronized Health healthCheck(boolean force) {
         String provider = AiConfig.resolvedProvider();
         String model = AiConfig.modelName(provider);
-        String visionModel = AiConfig.visionModelName(provider);
-
-        if ("local".equals(provider)) {
-            String reason = AiConfig.hasCloudKey()
-                    ? "当前被配置为本地规则模式（ai.provider=local），未接入任何模型"
-                    : "未检测到可用模型：云端 Key 为空，且本机 Ollama 未启动";
-            Health local = new Health(false, provider, model, 0L, reason);
-            local.visionModel = visionModel;
-            local.visionReady = true;
-            return local;
-        }
+        String visionMode = AiConfig.resolvedVisionMode();
+        String visionModel = AiConfig.visionModelName(visionMode);
 
         Health cached = healthCache;
         if (!force && cached != null && provider.equals(cached.provider)
+                && visionMode.equals(cached.visionMode)
+                && visionModel.equals(cached.visionModel)
                 && System.currentTimeMillis() - healthCacheAt < HEALTH_CACHE_MS) {
             return cached;
         }
 
-        long start = System.currentTimeMillis();
-        long readTimeoutMs = "ollama".equals(provider) ? 20_000L : 12_000L;
-        boolean locked = false;
         Health h;
-        try {
-            if ("ollama".equals(provider)) {
-                // 模型正在生成时不去抢占显存，直接返回「忙」状态，避免把正在用的模型卸载
-                locked = MODEL_LOCK.tryLock(2, TimeUnit.SECONDS);
-                if (!locked) {
-                    Health busy = new Health(true, provider, model, 0L, "");
-                    busy.busy = true;
-                    busy.visionModel = visionModel;
-                    busy.visionReady = modelReady("ollama", visionModel);
-                    return busy;
+        if ("local".equals(provider)) {
+            String reason = AiConfig.hasCloudKey()
+                    ? "当前被配置为本地规则模式（ai.provider=local），未接入任何模型"
+                    : "未检测到可用文字模型：云端 Key 为空，且本机 Ollama 未启动";
+            h = new Health(false, provider, model, 0L, reason);
+        } else {
+            long start = System.currentTimeMillis();
+            long readTimeoutMs = "ollama".equals(provider) ? 20_000L : 12_000L;
+            boolean locked = false;
+            try {
+                if ("ollama".equals(provider)) {
+                    // 模型正在生成时不去抢占显存，直接返回「忙」状态，避免把正在用的模型卸载
+                    locked = MODEL_LOCK.tryLock(2, TimeUnit.SECONDS);
+                    if (!locked) {
+                        Health busy = new Health(true, provider, model, 0L, "");
+                        busy.busy = true;
+                        fillVisionHealth(busy, visionMode, visionModel);
+                        return busy;
+                    }
                 }
-            }
-            ping(provider, readTimeoutMs);
-            h = new Health(true, provider, model, System.currentTimeMillis() - start, "");
-        } catch (Exception e) {
-            h = new Health(false, provider, model, System.currentTimeMillis() - start, describe(provider, e));
-        } finally {
-            if (locked) {
-                MODEL_LOCK.unlock();
+                ping(provider, readTimeoutMs);
+                h = new Health(true, provider, model, System.currentTimeMillis() - start, "");
+            } catch (Exception e) {
+                h = new Health(false, provider, model, System.currentTimeMillis() - start, describe(provider, e));
+            } finally {
+                if (locked) {
+                    MODEL_LOCK.unlock();
+                }
             }
         }
 
-        h.visionModel = visionModel;
-        h.visionReady = modelReady("ollama", visionModel);
-        if (h.ok && !h.visionReady) {
-            h.reason = "识图模型 " + visionModel + " 未就绪（文字模型正常），图片识别会退回本地规则";
-        }
+        fillVisionHealth(h, visionMode, visionModel);
         healthCache = h;
         healthCacheAt = System.currentTimeMillis();
-        System.err.println("[AI] 健康检查 " + provider + " → "
-                + (h.ok ? "正常 " + h.latencyMs + "ms" : "异常：" + h.reason));
+        System.err.println("[AI] 健康检查 文字=" + provider + (h.ok ? " 正常" : " 异常：" + h.reason)
+                + "；视觉=" + visionMode + " " + visionModel + (h.visionReady ? " 就绪" : " 未就绪：" + h.visionReason));
         return h;
     }
 
-    /** 以最小代价确认模型还能返回内容 */
+    /** 视觉链路独立探测：不影响文字链路结果 */
+    private void fillVisionHealth(Health h, String visionMode, String visionModel) {
+        h.visionMode = visionMode;
+        h.visionProvider = visionMode;
+        h.visionProviderLabel = AiConfig.visionProviderLabel(visionMode);
+        h.visionModel = visionModel;
+        h.visionReady = false;
+        h.visionReason = "";
+        h.visionLatencyMs = 0L;
+
+        if ("off".equals(visionMode)) {
+            h.visionReason = "识图链路已关闭";
+            return;
+        }
+        if ("local-ocr".equals(visionMode)) {
+            h.visionReason = "本地 OCR 尚未启用";
+            return;
+        }
+        if ("cloud".equals(visionMode)) {
+            if (!AiConfig.hasVisionCloudKey()) {
+                h.visionReason = "尚未配置视觉链路 API Key";
+                return;
+            }
+            long start = System.currentTimeMillis();
+            try {
+                pingCloudVision(12_000L);
+                h.visionReady = true;
+                h.visionLatencyMs = System.currentTimeMillis() - start;
+            } catch (Exception e) {
+                h.visionReason = describe("cloud", e);
+            }
+            return;
+        }
+        // ollama
+        String base = AiConfig.visionOllamaBaseUrl();
+        if (!AiConfig.reachable(base)) {
+            h.visionReason = "无法连接本机 Ollama 视觉服务（" + base + "），请确认 ollama serve 正在运行";
+            return;
+        }
+        if (!modelReadyAt(base, visionModel)) {
+            h.visionReason = "Ollama 已启动，但视觉模型 " + visionModel + " 尚未拉取，请执行：ollama pull " + visionModel;
+            return;
+        }
+        h.visionReady = true;
+    }
+
+    /** 视觉链路是否当前可用（轻量判断，不做真实推理） */
+    public static boolean visionReadyNow() {
+        String mode = AiConfig.resolvedVisionMode();
+        if ("cloud".equals(mode)) {
+            return AiConfig.hasVisionCloudKey();
+        }
+        if ("ollama".equals(mode)) {
+            String base = AiConfig.visionOllamaBaseUrl();
+            return AiConfig.reachable(base) && modelReadyAt(base, AiConfig.visionOllamaModel());
+        }
+        return false;
+    }
+
+    /** 以最小代价确认文字模型还能返回内容 */
     private void ping(String provider, long readTimeoutMs) throws Exception {
         if ("ollama".equals(provider)) {
             String m = AiConfig.modelName(provider);
-            if (!ollamaTagsReachable()) {
+            if (!ollamaTagsReachable(AiConfig.ollamaBaseUrl())) {
                 throw new AiException("无法连接本机 Ollama（" + AiConfig.ollamaBaseUrl()
                         + "），请确认 ollama serve 正在运行");
             }
@@ -378,10 +517,20 @@ public class AiService {
                 throw new AiException("Ollama 已启动，但模型 " + m + " 尚未拉取（或模型目录不一致），请执行：ollama pull " + m);
             }
             // 探测走文字模型：顺便把显存切回文字模型
-            switchModel(m);
+            switchModel(m, AiConfig.ollamaBaseUrl());
         }
+        pingOpenAiCompatible(AiConfig.baseUrl(provider), AiConfig.apiKey(provider),
+                AiConfig.modelName(provider), readTimeoutMs);
+    }
 
-        URL url = new URL(AiConfig.baseUrl(provider) + "/chat/completions");
+    /** 云端视觉链路最小探测：使用视觉链路自己的 Base URL / Key / 模型 */
+    private void pingCloudVision(long readTimeoutMs) throws Exception {
+        pingOpenAiCompatible(AiConfig.visionCloudBaseUrl(), AiConfig.visionCloudApiKey(),
+                AiConfig.visionCloudModel(), readTimeoutMs);
+    }
+
+    private void pingOpenAiCompatible(String baseUrl, String apiKey, String model, long readTimeoutMs) throws Exception {
+        URL url = new URL(baseUrl + "/chat/completions");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
@@ -389,15 +538,14 @@ public class AiService {
         conn.setReadTimeout((int) readTimeoutMs);
         conn.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
         conn.setRequestProperty("Accept", "application/json");
-        String key = AiConfig.apiKey(provider);
-        if (!key.isEmpty()) {
-            conn.setRequestProperty("Authorization", "Bearer " + key);
+        if (apiKey != null && !apiKey.isEmpty()) {
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
         }
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(role("user", "ping"));
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", AiConfig.modelName(provider));
+        payload.put("model", model);
         payload.put("messages", messages);
         payload.put("stream", false);
         payload.put("temperature", 0.0);
@@ -426,7 +574,7 @@ public class AiService {
             int status = ((HealthException) e).status;
             String detail = ((HealthException) e).detail;
             if (status == 401 || status == 403) {
-                return "API Key 无效或无权限（HTTP " + status + "），请到「设置 → AI 服务」检查 Key 与厂商";
+                return "API Key 无效或无权限（HTTP " + status + "），请到「设置 → 文字链路 / 视觉链路」检查 Key 与厂商";
             }
             if (status == 402) {
                 return "账户余额不足（HTTP 402），充值后即可恢复";
@@ -464,9 +612,9 @@ public class AiService {
     }
 
     /** 原生 /api/tags 是否可访问：区分「服务没起来」和「模型没拉取」 */
-    private static boolean ollamaTagsReachable() {
+    private static boolean ollamaTagsReachable(String openAiBaseUrl) {
         try {
-            String nativeBase = AiConfig.ollamaBaseUrl().replaceAll("/v1$", "");
+            String nativeBase = nativeBase(openAiBaseUrl);
             HttpURLConnection conn = (HttpURLConnection) new URL(nativeBase + "/api/tags").openConnection();
             conn.setConnectTimeout(1500);
             conn.setReadTimeout(2500);
@@ -485,8 +633,13 @@ public class AiService {
         if (!"ollama".equals(provider)) {
             return true;
         }
+        return modelReadyAt(AiConfig.ollamaBaseUrl(), model);
+    }
+
+    /** 指定 Ollama 服务地址上是否已拉取目标模型（文字/视觉链路各自判断） */
+    public static boolean modelReadyAt(String openAiBaseUrl, String model) {
         try {
-            String nativeBase = AiConfig.ollamaBaseUrl().replaceAll("/v1$", "");
+            String nativeBase = nativeBase(openAiBaseUrl);
             HttpURLConnection conn = (HttpURLConnection) new URL(nativeBase + "/api/tags").openConnection();
             conn.setConnectTimeout(800);
             conn.setReadTimeout(1500);
@@ -513,15 +666,15 @@ public class AiService {
     }
 
     /** Ollama 原生接口地址（去掉 OpenAI 兼容的 /v1 后缀） */
-    private static String nativeBase() {
-        return AiConfig.ollamaBaseUrl().replaceAll("/v1$", "");
+    private static String nativeBase(String openAiBaseUrl) {
+        return openAiBaseUrl.replaceAll("/v1$", "");
     }
 
-    /** 查询当前已加载到显存的模型（Ollama /api/ps） */
-    private List<String> runningModels() {
+    /** 查询指定 Ollama 服务当前已加载到显存的模型（/api/ps） */
+    private List<String> runningModels(String openAiBaseUrl) {
         List<String> names = new ArrayList<>();
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(nativeBase() + "/api/ps").openConnection();
+            HttpURLConnection conn = (HttpURLConnection) new URL(nativeBase(openAiBaseUrl) + "/api/ps").openConnection();
             conn.setConnectTimeout(1500);
             conn.setReadTimeout(3000);
             conn.setRequestProperty("Accept", "application/json");
@@ -542,12 +695,12 @@ public class AiService {
     }
 
     /** 卸载指定模型：keep_alive=0 让 Ollama 立即回收显存 */
-    private void unloadModel(String model) {
+    private void unloadModel(String model, String openAiBaseUrl) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("model", model);
             payload.put("keep_alive", 0);
-            postJson(new URL(nativeBase() + "/api/generate"), MAPPER.writeValueAsBytes(payload), 8000);
+            postJson(new URL(nativeBase(openAiBaseUrl) + "/api/generate"), MAPPER.writeValueAsBytes(payload), 8000, null);
             System.err.println("[AI] 已卸载模型 " + model + "，释放显存");
         } catch (Exception e) {
             System.err.println("[AI] 卸载模型 " + model + " 失败：" + e.getMessage());
@@ -567,18 +720,18 @@ public class AiService {
      * 文字任务目标为 deepseek-r1，识图任务目标为 qwen2.5vl，
      * 因此两个模型不会同时占用显存（ai.ollama.singleModel=false 可关闭）。
      */
-    private void switchModel(String target) {
+    private void switchModel(String target, String openAiBaseUrl) {
         if (!AiConfig.singleModelOnly() || target == null || target.isEmpty()) {
             return;
         }
-        List<String> running = runningModels();
+        List<String> running = runningModels(openAiBaseUrl);
         boolean targetLoaded = false;
         for (String name : running) {
             if (sameModel(name, target)) {
                 targetLoaded = true;
                 continue;
             }
-            unloadModel(name);
+            unloadModel(name, openAiBaseUrl);
         }
         if (!targetLoaded) {
             System.err.println("[AI] 切换模型 → " + target
