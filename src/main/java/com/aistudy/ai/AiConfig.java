@@ -99,6 +99,9 @@ public final class AiConfig {
         if ("vision-ollama".equals(provider)) {
             return visionProviderLabel("ollama");
         }
+        if ("vision-local-ocr".equals(provider)) {
+            return "本地 OCR（RapidOCR）";
+        }
         return "本地规则模板";
     }
 
@@ -403,6 +406,16 @@ public final class AiConfig {
         return !"false".equalsIgnoreCase(value("ai.ocr.preprocess", "AI_OCR_PREPROCESS", "true"));
     }
 
+    /** 本地 OCR（RapidOCR）最大边长，越小越快、精度略降 */
+    public static int ocrMaxSideLen() {
+        return parseInt(value("ai.ocr.maxSideLen", "AI_OCR_MAX_SIDE_LEN", "960"), 960);
+    }
+
+    /** 本地 OCR 是否自动做角度纠正 */
+    public static boolean ocrDoAngle() {
+        return !"false".equalsIgnoreCase(value("ai.ocr.doAngle", "AI_OCR_DO_ANGLE", "true"));
+    }
+
     // ---------------- 通用参数 ----------------
 
     public static int timeoutSeconds() {
@@ -488,7 +501,7 @@ public final class AiConfig {
             return visionOllamaModel();
         }
         if ("local-ocr".equals(visionMode)) {
-            return "local-ocr";
+            return "RapidOCR (PP-OCRv4)";
         }
         return "off";
     }

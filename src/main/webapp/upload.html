@@ -366,7 +366,9 @@
       try {
         const res = await Api.post('api/aiRecognize.action', { imagePath: imagePath });
         applyRecognized(res.data);
-        toast('已按图片填写表单，请核对后保存', 'success');
+        toast(res.data && res.data.mode === 'ocr-only'
+          ? 'OCR 已快速填写题干，请核对后保存'
+          : '已按图片填写表单，请核对后保存', 'success');
       } catch (err) {
         stateEl.textContent = '识别失败';
         hintText.textContent = 'AI 识图失败：' + err.message;
@@ -533,7 +535,9 @@
       }
       updateContentPreview();
       if (d.needReview) {
-        showMsg('已转写题目文字，但结构化没完成：请展开「原始转写」手动补充题干与答案', 'warn');
+        showMsg(d.mode === 'ocr-only'
+          ? 'OCR 已快速填写题干（精度有限）：请核对文字，并补充题型、答案与知识点'
+          : '已转写题目文字，但结构化没完成：请展开「原始转写」手动补充题干与答案', 'warn');
       }
       lastClassifyText = (titleEl.value + ' ' + contentEl.value).trim();
       const secs = ((d.elapsedMs || 0) / 1000).toFixed(1);

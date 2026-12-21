@@ -40,7 +40,7 @@ public class SettingsAction extends BaseAction {
             "ai.vision.ollama.baseUrl", "ai.vision.ollama.model", "ai.vision.ollama.keepAlive",
             "ai.vision.cloud.vendor", "ai.vision.cloud.baseUrl", "ai.vision.cloud.apiKey", "ai.vision.cloud.model",
             "ai.vision.timeoutSeconds",
-            "ai.ocr.twoStage", "ai.ocr.preprocess",
+            "ai.ocr.twoStage", "ai.ocr.preprocess", "ai.ocr.maxSideLen", "ai.ocr.doAngle",
             "ai.vision.maxTokens", "ai.vision.numCtx", "ai.vision.temperature",
             "ai.search.enabled", "ai.search.topN",
             "ai.search.default.maxChars", "ai.search.default.timeoutMs",
@@ -101,6 +101,10 @@ public class SettingsAction extends BaseAction {
             out.put("visionTimeoutSeconds", AiConfig.visionTimeoutSeconds());
             out.put("twoStage", AiConfig.twoStageRecognize());
             out.put("preprocess", AiConfig.imagePreprocess());
+            out.put("ocrMaxSideLen", AiConfig.ocrMaxSideLen());
+            out.put("ocrDoAngle", AiConfig.ocrDoAngle());
+            out.put("localOcrAvailable", com.aistudy.ai.RapidOcrEngine.isAvailable());
+            out.put("localOcrReason", com.aistudy.ai.RapidOcrEngine.unavailableReason());
             out.put("visionMaxTokens", AiConfig.visionMaxTokens());
             out.put("visionNumCtx", AiConfig.visionNumCtx());
             out.put("visionTemperature", AiConfig.visionTemperature());
@@ -198,7 +202,7 @@ public class SettingsAction extends BaseAction {
             if ("off".equals(h.visionMode)) {
                 hint.append("识图链路已关闭。");
             } else if ("local-ocr".equals(h.visionMode)) {
-                hint.append("本地 OCR 尚未启用。");
+                hint.append(h.visionReady ? "识图链路 本地 OCR 已就绪。" : "本地 OCR 未就绪：" + h.visionReason + "。");
             } else if (h.visionReady) {
                 hint.append("识图链路 ").append(h.visionProviderLabel)
                         .append(" · ").append(h.visionModel).append(" 已就绪。");
@@ -331,6 +335,10 @@ public class SettingsAction extends BaseAction {
         if (err != null) {
             return err;
         }
+        err = checkInt(v, "ai.ocr.maxSideLen", 320, 2400, "本地 OCR 最大边长");
+        if (err != null) {
+            return err;
+        }
         err = checkInt(v, "ai.vision.maxTokens", 64, 32000, "识图最大输出 token");
         if (err != null) {
             return err;
@@ -381,7 +389,7 @@ public class SettingsAction extends BaseAction {
             return err;
         }
         for (String key : new String[]{"ai.ollama.singleModel", "ai.ocr.twoStage",
-                "ai.ocr.preprocess", "ai.search.enabled"}) {
+                "ai.ocr.preprocess", "ai.ocr.doAngle", "ai.search.enabled"}) {
             String b = v.get(key);
             if (b != null && !b.isEmpty()
                     && !"true".equalsIgnoreCase(b) && !"false".equalsIgnoreCase(b)) {

@@ -238,7 +238,7 @@ public class AiAction extends BaseAction {
             if ("off".equals(visionMode)) {
                 visionTip = "识图链路已关闭";
             } else if ("local-ocr".equals(visionMode)) {
-                visionTip = "本地 OCR 尚未启用";
+                visionTip = "识图用 本地 OCR · " + visionModel + (visionReady ? "（就绪）" : "（未就绪）");
             } else if ("cloud".equals(visionMode)) {
                 visionTip = "识图用 " + AiConfig.visionProviderLabel(visionMode) + " · " + visionModel
                         + (visionReady ? "（Key 已配置）" : "（未配置 Key）");
@@ -295,7 +295,7 @@ public class AiAction extends BaseAction {
             if ("off".equals(h.visionMode)) {
                 visionTip = "识图链路已关闭";
             } else if ("local-ocr".equals(h.visionMode)) {
-                visionTip = "本地 OCR 尚未启用";
+                visionTip = h.visionReady ? "本地 OCR 已就绪" : "本地 OCR 未就绪：" + h.visionReason;
             } else if (h.visionReady) {
                 visionTip = "识图 " + h.visionModel + " 已就绪";
             } else {
@@ -463,6 +463,10 @@ public class AiAction extends BaseAction {
             }
             byte[] bytes = Files.readAllBytes(file.toPath());
 
+            if ("local-ocr".equals(AiConfig.resolvedVisionMode())) {
+                return fail("当前视觉链路为本地 OCR，只支持快速提取题目文字，不支持看图讲解；"
+                        + "请到「设置 → 视觉链路」切换本机 Ollama 或云端视觉 API");
+            }
             String prompt = q.isEmpty()
                     ? "请先说明这张图片的内容，再讲解其中涉及的知识点。"
                     : "请结合图片内容回答问题：" + q;
@@ -590,8 +594,30 @@ public class AiAction extends BaseAction {
             VisionInfo info = null;
             String rawText = "";
             boolean structureOnly = false;
+            boolean ocrOnly = "local-ocr".equals(AiConfig.resolvedVisionMode());
 
-            if (AiConfig.twoStageRecognize()) {
+            if (ocrOnly) {
+                // 本地 OCR 兜底：只提取文字快速填题干，不做公式 LaTeX 与结构化
+                if (!com.aistudy.ai.RapidOcrEngine.isAvailable()) {
+                    return fail("未检测到可用的本地 OCR 引擎：" + com.aistudy.ai.RapidOcrEngine.unavailableReason()
+                            + "。请手动填写题目，或到「设置 → 视觉链路」改用本机 Ollama / 云端视觉 API");
+                }
+                List<byte[]> tiles = AiConfig.imagePreprocess()
+                        ? ImagePreprocessor.prepare(bytes)
+                        : java.util.Collections.singletonList(bytes);
+                long ocrStart = System.currentTimeMillis();
+                rawText = LatexNormalizer.normalize(ocrTiles(tiles));
+                if (rawText.isEmpty()) {
+                    return fail("本地 OCR 没有识别出文字，请换一张更清晰、方向正确的图片，或改用视觉模型");
+                }
+                info = fromRawText(rawText, subjects, categories);
+                result = new AiService.Result(rawText, "vision-local-ocr",
+                        AiConfig.visionModelName("local-ocr"),
+                        System.currentTimeMillis() - ocrStart, false);
+                structureOnly = true;
+            }
+
+            if (!ocrOnly && AiConfig.twoStageRecognize()) {
                 // 第一段：图片标准化 + 视觉模型转写（公式保留 LaTeX）
                 List<byte[]> tiles = AiConfig.imagePreprocess()
                         ? ImagePreprocessor.prepare(bytes)
@@ -627,7 +653,8 @@ public class AiAction extends BaseAction {
             }
 
             long logId = log(user.id, null,
-                    structureOnly ? "recognize_structure_fail" : "recognize", prompt, result);
+                    ocrOnly ? "recognize_ocr" : (structureOnly ? "recognize_structure_fail" : "recognize"),
+                    prompt, result);
 
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("title", info.title);
@@ -658,7 +685,11 @@ public class AiAction extends BaseAction {
             data.put("rawText", rawText);
             data.put("twoStage", AiConfig.twoStageRecognize());
             data.put("preprocess", AiConfig.imagePreprocess());
-            data.put("needReview", structureOnly);
+            data.put("needReview", structureOnly || ocrOnly);
+            data.put("mode", ocrOnly ? "ocr-only" : (structureOnly ? "structure-only" : "full"));
+            if (ocrOnly) {
+                return ok("OCR 已快速填写题干，请核对后保存", data);
+            }
             return ok(structureOnly
                     ? "已转写题目文字，但结构化未完成，请手动补充"
                     : "识别完成，请核对后保存", data);
@@ -1079,12 +1110,38 @@ public class AiAction extends BaseAction {
         }
     }
 
-    /** 结构化不可用时，用转写文本填一份可编辑的录入信息 */
+    /** 结构化不可用时（含本地 OCR 兜底），用转写文本填一份可编辑的录入信息 */
     private VisionInfo fromRawText(String rawText, List<Subject> subjects, List<Category> categories) {
         String content = cut(rawText, 4000);
         String title = firstLine(content, 30);
         Match m = ruleMatch(title + " " + content, subjects, categories);
-        return new VisionInfo(title, content, "essay", "", "", "", "", "", 2,
+
+        String type = "essay";
+        String options = "";
+        java.util.List<String> optLines = new java.util.ArrayList<>();
+        java.util.regex.Matcher om = java.util.regex.Pattern
+                .compile("(?m)^\\s*([A-DＡ-Ｄ])\\s*[\\.、．:：]\\s*(.+?)\\s*$")
+                .matcher(content);
+        while (om.find() && optLines.size() < 8) {
+            String letter = om.group(1);
+            if ("Ａ".equals(letter)) letter = "A";
+            else if ("Ｂ".equals(letter)) letter = "B";
+            else if ("Ｃ".equals(letter)) letter = "C";
+            else if ("Ｄ".equals(letter)) letter = "D";
+            optLines.add(letter + ". " + om.group(2).trim());
+        }
+        if (optLines.size() >= 2) {
+            type = "choice";
+            options = String.join("\n", optLines);
+        } else if (content.contains("判断") || content.contains("对错")
+                || content.matches("(?s).*[（(]\\s*[√×对错]\\s*[)）].*")) {
+            type = "judge";
+        } else if (content.contains("____") || content.contains("（ ）")
+                || content.contains("( )") || content.contains("填空")) {
+            type = "blank";
+        }
+
+        return new VisionInfo(title, content, type, options, "", "", "", "", 2,
                 m.subject, m.category,
                 m.subject == null ? "" : m.subject.name,
                 m.category == null ? "" : m.category.name);

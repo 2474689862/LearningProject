@@ -224,6 +224,13 @@
     $('vision-max-tokens').value = d.visionMaxTokens;
     $('vision-num-ctx').value = d.visionNumCtx;
     $('vision-temperature').value = d.visionTemperature;
+    $('ocr-max-side').value = d.ocrMaxSideLen;
+    $('ocr-do-angle').checked = d.ocrDoAngle !== false;
+    $('local-ocr-state').textContent = d.localOcrAvailable ? '可用' : '不可用';
+    $('local-ocr-state').className = 'badge ' + (d.localOcrAvailable ? 'ok' : 'off');
+    $('local-ocr-hint').textContent = d.localOcrAvailable
+      ? '已内置 RapidOCR 中文模型；首次识图会加载本地模型，约需 1~3 秒。'
+      : (d.localOcrReason || '本地 OCR 不可用');
 
     $('search-enabled').checked = d.searchEnabled !== false;
     $('search-topn').value = d.searchTopN;
@@ -374,7 +381,7 @@
     $('vision-mode-hint').textContent = {
       ollama: '图片识别走本机 Ollama 视觉模型；服务地址与模型独立于文字链路。',
       cloud: '图片识别走独立的云端视觉 API，需要单独填写 Base URL、API Key 与模型。',
-      'local-ocr': '使用本地 OCR 提取文字并快速填写题干（尚未启用）。',
+      'local-ocr': '使用内置 RapidOCR 提取题目文字并快速填写题干；精度有限，识别后请核对。',
       off: '关闭图片识别，上传页会提示不可用或退回本地规则。'
     }[state.visionMode] || '';
     if (!silent && state.visionMode === 'cloud' && !state.visionHasKey) {
@@ -417,6 +424,8 @@
       'ai.vision.timeoutSeconds': $('vision-timeout').value,
       'ai.ocr.twoStage': $('two-stage').checked ? 'true' : 'false',
       'ai.ocr.preprocess': $('preprocess').checked ? 'true' : 'false',
+      'ai.ocr.maxSideLen': $('ocr-max-side').value,
+      'ai.ocr.doAngle': $('ocr-do-angle').checked ? 'true' : 'false',
       'ai.vision.maxTokens': $('vision-max-tokens').value,
       'ai.vision.numCtx': $('vision-num-ctx').value,
       'ai.vision.temperature': $('vision-temperature').value
@@ -503,7 +512,7 @@
   function renderVisionTest(d) {
     var box = $('test-vision-result');
     var mode = d.visionMode || '';
-    var ok = mode !== 'off' && mode !== 'local-ocr' && !!d.visionReady;
+    var ok = mode !== 'off' && !!d.visionReady;
     var head = ok
       ? '视觉链路正常 · ' + (d.visionProviderLabel || mode) + ' · ' + (d.visionModel || '')
       : '视觉链路未就绪 · ' + (d.visionProviderLabel || mode || '');
@@ -511,7 +520,7 @@
     if (mode === 'off') {
       lines.push('识图链路已关闭');
     } else if (mode === 'local-ocr') {
-      lines.push('本地 OCR 尚未启用');
+      lines.push(ok ? '本地 OCR 已就绪' : (d.visionReason || '本地 OCR 不可用'));
     } else if (ok) {
       lines.push('视觉模型就绪' + (d.visionLatencyMs ? '，响应耗时 ' + d.visionLatencyMs + ' ms' : ''));
     } else {

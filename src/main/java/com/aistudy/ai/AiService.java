@@ -193,14 +193,35 @@ public class AiService {
      */
     public Result chatWithImage(String system, String user, byte[] image, Supplier<String> fallback) {
         String mode = AiConfig.resolvedVisionMode();
-        if ("off".equals(mode) || "local-ocr".equals(mode)) {
-            String reason = "off".equals(mode)
-                    ? "识图链路已关闭，请到「设置 → 视觉链路」开启"
-                    : "本地 OCR 尚未启用，请先选择本机 Ollama 或配置云端视觉 API";
+        if ("off".equals(mode)) {
+            String reason = "识图链路已关闭，请到「设置 → 视觉链路」开启";
             if (fallback == null) {
                 throw new AiException(reason);
             }
             return new Result(fallback.get(), "local", "local-rule", 0L, true);
+        }
+        if ("local-ocr".equals(mode)) {
+            long start = System.currentTimeMillis();
+            try {
+                if (!RapidOcrEngine.isAvailable()) {
+                    throw new AiException("未检测到可用的本地 OCR 引擎：" + RapidOcrEngine.unavailableReason()
+                            + "。请手动填写题目，或到「设置 → 视觉链路」改用本机 Ollama / 云端视觉 API");
+                }
+                String text = RapidOcrEngine.recognize(image);
+                if (text == null || text.trim().isEmpty()) {
+                    throw new AiException("本地 OCR 未识别出文字");
+                }
+                return new Result(plain(text.trim()), "vision-local-ocr",
+                        AiConfig.visionModelName(mode), System.currentTimeMillis() - start, false);
+            } catch (Exception e) {
+                String reason = e.getMessage() == null ? e.toString() : e.getMessage();
+                System.err.println("[AI] 本地 OCR 失败：" + reason);
+                if (fallback == null) {
+                    throw new AiException("本地 OCR 识别失败：" + snippet(reason));
+                }
+                return new Result(fallback.get(), "local", "local-rule",
+                        System.currentTimeMillis() - start, true);
+            }
         }
         if ("ollama".equals(mode) && !AiConfig.reachable(AiConfig.visionOllamaBaseUrl())) {
             String reason = "无法连接本机 Ollama 视觉服务（" + AiConfig.visionOllamaBaseUrl()
@@ -461,7 +482,11 @@ public class AiService {
             return;
         }
         if ("local-ocr".equals(visionMode)) {
-            h.visionReason = "本地 OCR 尚未启用";
+            if (RapidOcrEngine.isAvailable()) {
+                h.visionReady = true;
+            } else {
+                h.visionReason = RapidOcrEngine.unavailableReason();
+            }
             return;
         }
         if ("cloud".equals(visionMode)) {
@@ -501,6 +526,9 @@ public class AiService {
         if ("ollama".equals(mode)) {
             String base = AiConfig.visionOllamaBaseUrl();
             return AiConfig.reachable(base) && modelReadyAt(base, AiConfig.visionOllamaModel());
+        }
+        if ("local-ocr".equals(mode)) {
+            return RapidOcrEngine.isAvailable();
         }
         return false;
     }

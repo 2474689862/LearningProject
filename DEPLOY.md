@@ -82,8 +82,11 @@ mvn clean package -DskipTests
 | 视觉 | `AI_VISION_OLLAMA_BASE_URL`、`AI_VISION_OLLAMA_MODEL`、`AI_VISION_OLLAMA_KEEP_ALIVE` | 本机 Ollama 视觉模型（独立配置） |
 | 视觉 | `AI_VISION_CLOUD_VENDOR`、`AI_VISION_CLOUD_BASE_URL`、`AI_VISION_CLOUD_API_KEY`、`AI_VISION_CLOUD_MODEL` | 独立云端视觉 API（不继承文字链路 Key/模型） |
 | 视觉 | `AI_VISION_TIMEOUT_SECONDS`、`AI_VISION_MAX_TOKENS`、`AI_VISION_TEMPERATURE`、`AI_OCR_TWO_STAGE`、`AI_OCR_PREPROCESS` | 视觉超时、参数与识图增强 |
+| 本地 OCR | `AI_OCR_MAX_SIDE_LEN`、`AI_OCR_DO_ANGLE` | RapidOCR 最大边长（默认 960）与自动角度纠正（默认 true） |
 
 > 也可以不设环境变量，首次启动后到「设置 → 文字链路 / 视觉链路」填写，保存后立即生效。
+>
+> 本地 OCR 已内置 RapidOCR（PP-OCRv4）中文模型，无需额外安装；WAR 因此增加约 33 MB。`rapidocr-onnx-platform` 会按**构建机操作系统**打包原生库：Windows 构建的 WAR 含 Windows 原生库，部署到 Linux 请在 Linux 上重新 `mvn package`。
 
 ---
 

@@ -221,12 +221,11 @@
         if (!h) return;
         const chip = document.getElementById('status-chip');
         if (!chip) return;
-        const visionProblem = h.visionMode && h.visionMode !== 'off' && h.visionMode !== 'local-ocr'
-          && h.visionReady === false;
+        const visionProblem = h.visionMode && h.visionMode !== 'off' && h.visionReady === false;
         chip.className = 'chip ' + ((h.ok && !visionProblem) ? 'ok' : 'warn');
         let txt = escapeHtml(h.providerLabel || h.provider) + ' · 文字 ' + escapeHtml(h.model);
         if (h.visionMode === 'off') txt += ' · 识图已关闭';
-        else if (h.visionMode === 'local-ocr') txt += ' · 识图未启用';
+        else if (h.visionMode === 'local-ocr') txt += ' · 本地 OCR';
         else if (h.visionModel) txt += ' · 识图 ' + escapeHtml(h.visionModel);
         if (h.busy) txt += ' · 使用中';
         else if (!h.ok) txt += ' · 无响应';
@@ -274,12 +273,11 @@
         const res = await Api.get('api/aiStatus.action');
         const d = res.data;
         const chip = document.getElementById('status-chip');
-        const visionProblem = d.visionMode && d.visionMode !== 'off' && d.visionMode !== 'local-ocr'
-          && d.visionReady === false;
+        const visionProblem = d.visionMode && d.visionMode !== 'off' && d.visionReady === false;
         chip.className = 'chip ' + ((d.fallback || d.modelReady === false || visionProblem) ? 'warn' : 'ok');
         let visionText = '';
         if (d.visionMode === 'off') visionText = ' · 识图已关闭';
-        else if (d.visionMode === 'local-ocr') visionText = ' · 识图未启用';
+        else if (d.visionMode === 'local-ocr') visionText = ' · 本地 OCR';
         else if (d.visionModel) visionText = ' · 识图 ' + escapeHtml(d.visionModel);
         chip.innerHTML = '<span class="dot"></span> ' + escapeHtml(d.providerLabel) + ' · 文字 ' + escapeHtml(d.model)
           + visionText;

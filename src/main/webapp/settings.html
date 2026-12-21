@@ -221,7 +221,23 @@
         </div>
 
         <div id="vision-local-ocr-box" class="sub-box">
-          <div class="notice warn">本地 OCR 尚未启用（后续版本接入 RapidOCR）。当前选择此项时，图片识别会提示不可用。</div>
+          <div class="box-head"><b>本地 OCR（RapidOCR · PP-OCRv4）</b><span class="badge" id="local-ocr-state"></span></div>
+          <p class="hint" id="local-ocr-hint"></p>
+          <div class="row">
+            <div class="field">
+              <label>最大边长（像素）</label>
+              <input type="number" id="ocr-max-side" min="320" max="2400" step="80">
+              <p class="hint">越小越快、精度略降；默认 960</p>
+            </div>
+            <div class="field">
+              <label class="check">
+                <input type="checkbox" id="ocr-do-angle">
+                <span>自动角度纠正</span>
+              </label>
+              <p class="hint">适合拍歪的图片，会略增加耗时</p>
+            </div>
+          </div>
+          <div class="notice">OCR 只提取题目文字并快速填写题干，不保证公式精度；识别后请核对文字与题型。</div>
         </div>
 
         <div id="vision-off-box" class="sub-box">

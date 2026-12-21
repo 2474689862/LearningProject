@@ -93,7 +93,7 @@
       hide();
       return;
     }
-    if (d.ok && d.visionMode && d.visionMode !== 'off' && d.visionMode !== 'local-ocr' && d.visionReady === false) {
+    if (d.ok && d.visionMode && d.visionMode !== 'off' && d.visionReady === false) {
       show('视觉链路未就绪',
         '文字解析正常，但图片识别所需的 ' + (d.visionModel || '视觉模型')
         + ' 未就绪，拍照上传会退回本地规则。'

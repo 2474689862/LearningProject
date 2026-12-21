@@ -54,6 +54,18 @@
             <version>2.20.0</version>
         </dependency>
 
+        <!-- 本地 OCR 兜底：RapidOCR（PP-OCRv4，ONNX Runtime，内置中文模型与当前平台原生库） -->
+        <dependency>
+            <groupId>io.github.mymonstercat</groupId>
+            <artifactId>rapidocr</artifactId>
+            <version>0.0.7</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.mymonstercat</groupId>
+            <artifactId>rapidocr-onnx-platform</artifactId>
+            <version>0.0.7</version>
+        </dependency>
+
         <!-- Servlet API（Tomcat 9 容器提供，JavaEE 8 / javax 命名空间） -->
         <dependency>
             <groupId>javax.servlet</groupId>
