@@ -529,9 +529,7 @@
     try {
       var res = await Api.post('api/updateProfile.action', { nickname: name });
       state.user = res.data || state.user;
-      document.querySelectorAll('[data-username]').forEach(function (el) {
-        el.textContent = name;
-      });
+      applyUserName(name);
       toast('昵称已更新', 'success');
     } catch (e) {
       toast('更新失败：' + e.message, 'error');

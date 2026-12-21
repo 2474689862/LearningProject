@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>个人中心 · AI 学习助手</title>
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=20261221">
   <style>
     .profile-hero { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
     .profile-avatar {
@@ -49,7 +49,7 @@
   </nav>
   <div class="user-area">
     <a class="user-link" href="profile.html" title="个人中心">
-      <div class="avatar" data-username>U</div>
+      <div class="avatar" data-avatar>U</div>
       <span data-username>同学</span>
     </a>
     <button class="btn btn-sm btn-ghost" onclick="logout()">退出</button>
@@ -273,7 +273,7 @@
         me = res.data || me;
         document.getElementById('profile-name').textContent = name;
         document.getElementById('profile-avatar').textContent = name.charAt(0).toUpperCase();
-        document.querySelectorAll('[data-username]').forEach(function (el) { el.textContent = name; });
+        applyUserName(name);
         toast('昵称已更新', 'success');
       } catch (e) {
         toast('更新失败：' + e.message, 'error');

@@ -93,6 +93,9 @@ p { margin: 0; }
   display: grid;
   place-items: center;
   font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  overflow: hidden;
 }
 
 /* ---------- 布局 ---------- */
@@ -124,30 +127,44 @@ p { margin: 0; }
 .card-title h3 { font-size: 16px; }
 .card-title .hint { color: var(--ink-3); font-size: 12px; }
 
-/* ---------- 统计卡（紧凑样式） ---------- */
-.stats-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 900px) { .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-.stat {
-  position: relative;
-  overflow: hidden;
+/* ---------- 统计条（紧凑样式） ---------- */
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 13px 15px;
   box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
-.stat .label { color: var(--ink-3); font-size: 12px; padding-right: 34px; }
-.stat .value { font-size: 22px; font-weight: 800; margin-top: 2px; letter-spacing: -.02em; line-height: 1.25; }
+.stat {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "icon label" "icon value";
+  align-items: center;
+  column-gap: 10px;
+  padding: 10px 14px;
+  background: #fff;
+  border-right: 1px solid var(--line);
+}
+.stat:last-child { border-right: none; }
+.stat .label { grid-area: label; color: var(--ink-3); font-size: 12px; line-height: 1.2; padding: 0; }
+.stat .value { grid-area: value; font-size: 19px; font-weight: 800; line-height: 1.2; margin: 0; letter-spacing: -.02em; }
 .stat .icon {
-  position: absolute; right: 12px; top: 12px;
-  width: 28px; height: 28px; border-radius: 9px;
-  display: grid; place-items: center; font-size: 14px;
+  grid-area: icon;
+  width: 30px; height: 30px; border-radius: 9px;
+  display: grid; place-items: center; font-size: 15px;
   background: var(--brand-soft); color: var(--brand);
 }
-.stat.accent { background: linear-gradient(135deg, #4f46e5, #7c3aed); border: none; color: #fff; }
+.stat.accent { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; }
 .stat.accent .label, .stat.accent .icon { color: rgba(255, 255, 255, .85); }
 .stat.accent .icon { background: rgba(255, 255, 255, .18); }
+@media (max-width: 900px) {
+  .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(2) { border-right: none; }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
 
 /* ---------- 表单 ---------- */
 .field { margin-bottom: 16px; }

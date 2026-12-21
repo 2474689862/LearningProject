@@ -107,12 +107,20 @@
     return res.data;
   }
 
+  function applyUserName(name) {
+    const full = name || '';
+    document.querySelectorAll('[data-username]').forEach(function (el) {
+      el.textContent = full;
+    });
+    document.querySelectorAll('[data-avatar]').forEach(function (el) {
+      el.textContent = full.trim().charAt(0).toUpperCase() || 'U';
+    });
+  }
+
   async function guard() {
     try {
       const user = await currentUser();
-      document.querySelectorAll('[data-username]').forEach(function (el) {
-        el.textContent = user.nickname || user.username;
-      });
+      applyUserName(user.nickname || user.username);
       return user;
     } catch (e) {
       location.href = 'index.jsp?expired=1';
@@ -130,6 +138,7 @@
   global.toast = toast;
   global.escapeHtml = escapeHtml;
   global.formatDate = formatDate;
+  global.applyUserName = applyUserName;
   global.guard = guard;
   global.logout = logout;
 })(window);
