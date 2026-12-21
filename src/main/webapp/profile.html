@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人中心 · AI 学习助手</title>
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    .profile-hero { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .profile-avatar {
+      width: 64px; height: 64px; border-radius: 50%; flex: none;
+      background: linear-gradient(135deg, #a5b4fc, #c4b5fd); color: #312e81;
+      display: grid; place-items: center; font-size: 26px; font-weight: 800;
+    }
+    .profile-info h2 { font-size: 20px; }
+    .profile-info .meta {
+      color: var(--ink-3); font-size: 13px; margin-top: 6px;
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    }
+    .profile-hero .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    .ai-log-list { display: grid; gap: 10px; }
+    .ai-log-item {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px;
+    }
+    .ai-log-item .scene { font-weight: 600; color: var(--ink-2); }
+    .ai-log-item .meta { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+    .quick-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .quick-link {
+      display: flex; align-items: center; gap: 8px; padding: 12px;
+      border: 1px solid var(--line); border-radius: 12px;
+      color: var(--ink-2); font-weight: 600; font-size: 13px;
+    }
+    .quick-link:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+    @media (max-width: 760px) { .quick-links { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">AI</span> 学习助手</div>
+  <nav class="nav-links">
+    <a href="home.html">概览</a>
+    <a href="summary.html">学习总结</a>
+    <a href="upload.html">上传错题</a>
+    <a href="questions.html">错题本</a>
+    <a href="ai.html">AI 助手</a>
+    <a href="categories.html">分类管理</a>
+    <a href="settings.html">设置</a>
+  </nav>
+  <div class="user-area">
+    <a class="user-link" href="profile.html" title="个人中心">
+      <div class="avatar" data-username>U</div>
+      <span data-username>同学</span>
+    </a>
+    <button class="btn btn-sm btn-ghost" onclick="logout()">退出</button>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>个人中心</h1>
+      <p class="sub">账号信息、学习数据与最近记录集中在这里</p>
+    </div>
+    <a class="btn" href="settings.html">前往设置</a>
+  </div>
+
+  <section class="card" style="margin-bottom:18px">
+    <div class="profile-hero">
+      <div class="profile-avatar" id="profile-avatar">U</div>
+      <div class="profile-info">
+        <h2 id="profile-name">加载中…</h2>
+        <div class="meta">
+          <span id="profile-username"></span>
+          <span class="tag blue" id="profile-role"></span>
+          <span id="profile-joined"></span>
+          <span id="profile-subjects"></span>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="home.html">返回概览</a>
+        <a class="btn btn-primary" href="upload.html">＋ 上传错题</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats-strip" style="margin-bottom:18px">
+    <div class="stat accent">
+      <div class="label">错题总数</div>
+      <div class="value" id="stat-total">-</div>
+      <div class="icon">📚</div>
+    </div>
+    <div class="stat">
+      <div class="label">今日新增</div>
+      <div class="value" id="stat-today">-</div>
+      <div class="icon">✍️</div>
+    </div>
+    <div class="stat">
+      <div class="label">上传图片</div>
+      <div class="value" id="stat-uploads">-</div>
+      <div class="icon">🖼️</div>
+    </div>
+    <div class="stat">
+      <div class="label">知识点分类</div>
+      <div class="value" id="stat-categories">-</div>
+      <div class="icon">🗂️</div>
+    </div>
+  </section>
+
+  <section class="grid grid-2" style="margin-bottom:18px">
+    <div class="card">
+      <div class="card-title">
+        <h3>最近错题</h3>
+        <a href="questions.html" style="font-size:13px">全部 →</a>
+      </div>
+      <div id="recent-questions"><div class="empty">加载中…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <h3>最近 AI 调用</h3>
+        <span class="hint">最近 5 次</span>
+      </div>
+      <div id="recent-ai"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-bottom:18px">
+    <div class="card-title">
+      <h3>账号与数据</h3>
+      <span class="hint">修改后立即生效</span>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>昵称</label>
+        <div class="input-row">
+          <input type="text" id="nickname" maxlength="50" autocomplete="off">
+          <button class="btn btn-sm" type="button" id="save-nickname">保存</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>原密码</label>
+        <input type="password" id="old-password" autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label>新密码（至少 6 位）</label>
+        <input type="password" id="new-password" autocomplete="new-password">
+      </div>
+      <div class="field" style="align-self:flex-end">
+        <button class="btn" type="button" id="save-password">修改密码</button>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="row">
+      <div class="field">
+        <label>导出错题</label>
+        <p class="hint">把当前账号的全部错题导出为 JSON 文件，可用于备份或迁移</p>
+        <button class="btn" type="button" id="export-questions">导出 JSON</button>
+      </div>
+      <div class="field">
+        <label>退出登录</label>
+        <p class="hint">退出当前账号，返回登录页</p>
+        <button class="btn btn-danger" type="button" onclick="logout()">退出登录</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><h3>快捷入口</h3><span class="hint">常用功能一键直达</span></div>
+    <div class="quick-links">
+      <a class="quick-link" href="upload.html">📷 上传错题</a>
+      <a class="quick-link" href="questions.html">📖 错题本</a>
+      <a class="quick-link" href="ai.html">🤖 AI 助手</a>
+      <a class="quick-link" href="settings.html">⚙️ 设置</a>
+    </div>
+  </section>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+  (function () {
+    let me = null;
+
+    init();
+
+    async function init() {
+      try {
+        me = await guard();
+        const res = await Api.get('api/profile.action');
+        const d = res.data || {};
+        me = d.user || me;
+        renderProfile(me, d.stats || {});
+        renderRecentQuestions(d.recentQuestions || []);
+        renderRecentAi(d.recentAiLogs || []);
+        document.getElementById('nickname').value = me.nickname || me.username || '';
+        bindAccount();
+      } catch (e) {
+        if (e.message && e.message !== '请先登录') toast(e.message, 'error');
+      }
+    }
+
+    function renderProfile(user, stats) {
+      const name = user.nickname || user.username || '学习者';
+      document.getElementById('profile-avatar').textContent = name.trim().charAt(0).toUpperCase();
+      document.getElementById('profile-name').textContent = name;
+      document.getElementById('profile-username').textContent = '@' + (user.username || '');
+      const role = user.role === 'ADMIN' ? '管理员' : (user.role === 'STUDENT' ? '学习者' : (user.role || '学习者'));
+      document.getElementById('profile-role').textContent = role;
+      document.getElementById('profile-joined').textContent = user.createdAt ? '加入于 ' + formatDate(user.createdAt) : '';
+      document.getElementById('profile-subjects').textContent = (stats.totalSubjects || 0) + ' 个学科';
+      document.getElementById('stat-total').textContent = stats.totalQuestions || 0;
+      document.getElementById('stat-today').textContent = stats.todayQuestions || 0;
+      document.getElementById('stat-uploads').textContent = stats.totalUploads || 0;
+      document.getElementById('stat-categories').textContent = stats.totalCategories || 0;
+    }
+
+    function renderRecentQuestions(list) {
+      const box = document.getElementById('recent-questions');
+      if (!list.length) {
+        box.innerHTML = '<div class="empty"><div class="big">🗒️</div>还没有错题，去上传第一道吧</div>';
+        return;
+      }
+      box.innerHTML = '<table><thead><tr><th>题目</th><th>学科</th><th>时间</th></tr></thead><tbody>'
+        + list.map(function (q) {
+          return '<tr>'
+            + '<td><a href="questions.html?id=' + q.id + '"><b>' + escapeHtml(q.title) + '</b></a></td>'
+            + '<td><span class="tag">' + escapeHtml(q.subjectName) + '</span></td>'
+            + '<td style="color:var(--ink-3)">' + formatDate(q.createdAt) + '</td>'
+            + '</tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    function renderRecentAi(list) {
+      const box = document.getElementById('recent-ai');
+      if (!list.length) {
+        box.innerHTML = '<div class="empty">暂无 AI 调用记录</div>';
+        return;
+      }
+      const sceneMap = {
+        explain: '错题解析', advice: '学习建议', ask: '自由提问', askImage: '看图答疑',
+        classify: '自动分类', recognize: '图片识别', verify: '联网校验',
+        analyze: '错题分析', summary: '学习总结', chat: 'AI 对话'
+      };
+      box.innerHTML = '<div class="ai-log-list">' + list.map(function (row) {
+        const scene = sceneMap[row.scene] || row.scene || 'AI 调用';
+        const model = [row.provider, row.model].filter(Boolean).join(' · ') || '本地规则';
+        const cost = row.elapsedMs ? row.elapsedMs + ' ms' : '本地';
+        return '<div class="ai-log-item">'
+          + '<div><div class="scene">' + escapeHtml(scene) + '</div>'
+          + '<div class="meta">' + escapeHtml(model) + '</div></div>'
+          + '<div style="text-align:right;color:var(--ink-3);font-size:12px">'
+          + '<div>' + cost + '</div><div>' + formatDate(String(row.createdAt || '')) + '</div></div>'
+          + '</div>';
+      }).join('') + '</div>';
+    }
+
+    function bindAccount() {
+      document.getElementById('save-nickname').addEventListener('click', saveNickname);
+      document.getElementById('save-password').addEventListener('click', savePassword);
+      document.getElementById('export-questions').addEventListener('click', exportQuestions);
+    }
+
+    async function saveNickname() {
+      const name = document.getElementById('nickname').value.trim();
+      if (!name) {
+        toast('昵称不能为空', 'error');
+        return;
+      }
+      try {
+        const res = await Api.post('api/updateProfile.action', { nickname: name });
+        me = res.data || me;
+        document.getElementById('profile-name').textContent = name;
+        document.getElementById('profile-avatar').textContent = name.charAt(0).toUpperCase();
+        document.querySelectorAll('[data-username]').forEach(function (el) { el.textContent = name; });
+        toast('昵称已更新', 'success');
+      } catch (e) {
+        toast('更新失败：' + e.message, 'error');
+      }
+    }
+
+    async function savePassword() {
+      const oldPwd = document.getElementById('old-password').value;
+      const newPwd = document.getElementById('new-password').value;
+      if (!oldPwd || !newPwd) {
+        toast('请填写原密码和新密码', 'error');
+        return;
+      }
+      if (newPwd.length < 6) {
+        toast('新密码至少 6 位', 'error');
+        return;
+      }
+      try {
+        await Api.post('api/changePassword.action', { oldPassword: oldPwd, newPassword: newPwd });
+        document.getElementById('old-password').value = '';
+        document.getElementById('new-password').value = '';
+        toast('密码已修改，下次登录用新密码', 'success');
+      } catch (e) {
+        toast('修改失败：' + e.message, 'error');
+      }
+    }
+
+    async function exportQuestions() {
+      const btn = document.getElementById('export-questions');
+      btn.disabled = true;
+      btn.textContent = '导出中…';
+      try {
+        const all = [];
+        let page = 1;
+        let total = Infinity;
+        while (page <= 100) {
+          const res = await Api.get('api/questions.action', { page: page, size: 50 });
+          const d = res.data || {};
+          const list = d.list || [];
+          total = d.total || 0;
+          list.forEach(function (q) { all.push(q); });
+          if (list.length < 50 || all.length >= total) break;
+          page++;
+        }
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          username: me ? me.username : '',
+          count: all.length,
+          questions: all
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '错题导出_' + stamp() + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        toast('已导出 ' + all.length + ' 道错题', 'success');
+      } catch (e) {
+        toast('导出失败：' + e.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '导出 JSON';
+      }
+    }
+
+    function stamp() {
+      const d = new Date();
+      const p = function (n) { return String(n).padStart(2, '0'); };
+      return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    }
+  })();
+</script>
+</body>
+</html>

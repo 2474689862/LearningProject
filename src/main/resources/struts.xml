@@ -69,9 +69,10 @@
         <action name="settingsDiagnose" class="com.aistudy.action.SettingsAction" method="diagnose"/>
         <action name="settingsReset" class="com.aistudy.action.SettingsAction" method="reset"/>
 
-        <!-- 账号：昵称 / 改密 -->
+        <!-- 账号：昵称 / 改密 / 个人中心 -->
         <action name="updateProfile" class="com.aistudy.action.AuthAction" method="updateProfile"/>
         <action name="changePassword" class="com.aistudy.action.AuthAction" method="changePassword"/>
+        <action name="profile" class="com.aistudy.action.ProfileAction" method="overview"/>
 
         <!-- 题目 -->
         <action name="questions" class="com.aistudy.action.QuestionAction" method="list"/>

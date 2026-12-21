@@ -81,6 +81,8 @@ p { margin: 0; }
 .nav-links a.active { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 
 .user-area { display: flex; align-items: center; gap: 12px; color: var(--ink-2); }
+.user-link { display: flex; align-items: center; gap: 8px; color: inherit; }
+.user-link:hover { color: var(--brand); }
 
 .avatar {
   width: 32px;

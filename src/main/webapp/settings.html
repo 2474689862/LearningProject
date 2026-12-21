@@ -19,8 +19,10 @@
     <a href="settings.html" class="active">设置</a>
   </nav>
   <div class="user-area">
-    <div class="avatar" data-username>U</div>
-    <span data-username>同学</span>
+    <a class="user-link" href="profile.html" title="个人中心">
+      <div class="avatar" data-username>U</div>
+      <span data-username>同学</span>
+    </a>
     <button class="btn btn-sm btn-ghost" onclick="logout()">退出</button>
   </div>
 </header>
@@ -343,7 +345,10 @@
       <section class="card setting-card" id="g-account">
         <div class="card-title">
           <h3>账号与数据</h3>
-          <span class="hint" id="account-name"></span>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="hint" id="account-name"></span>
+            <a class="btn btn-sm" href="profile.html">前往个人中心</a>
+          </div>
         </div>
         <div class="row">
           <div class="field">
